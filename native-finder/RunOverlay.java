@@ -4,7 +4,6 @@ import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.Context;
 import android.graphics.Canvas;
-import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.RadialGradient;
 import android.graphics.RectF;
@@ -14,7 +13,6 @@ import android.graphics.Typeface;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
-import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -27,9 +25,8 @@ import java.util.Random;
 
 /**
  * The screen you see while Music Finder downloads a song. The real website keeps working underneath, out of sight;
- * this shows what is happening instead: a glowing ring that fills step by step, a list of the 7 steps that tick off
+ * this shows what is happening instead: a glowing ring that fills step by step, a list of the steps that tick off
  * one by one, then the download itself, and a small celebration at the end.
- * "Show browser" lets you look at the real page (for example if the site asks for a captcha).
  */
 final class RunOverlay extends FrameLayout {
 
@@ -49,7 +46,6 @@ final class RunOverlay extends FrameLayout {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final int total;
     private final AnimView anim;
-    private final PillView pill;
     private final ValueAnimator ticker;
 
     private int phase = RUN;
@@ -63,7 +59,6 @@ final class RunOverlay extends FrameLayout {
     private float dlFraction = -1f;
     private String dlName = "";
     private String message = "";
-    private boolean showBrowser = false;
     private boolean closed = false;
 
     private final Runnable poll = new Runnable() {
@@ -90,13 +85,7 @@ final class RunOverlay extends FrameLayout {
         this.total = Math.max(1, totalSteps);
         this.doneAt = new long[this.total];
         this.anim = new AnimView(a);
-        this.pill = new PillView(a);
         addView(anim, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        FrameLayout.LayoutParams pl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.END);
-        int m = (int) (16 * a.getResources().getDisplayMetrics().density);
-        pl.setMargins(m, m, m, m * 4);
-        addView(pill, pl);
-        pill.setVisibility(View.GONE);
         ticker = ValueAnimator.ofFloat(0f, 1f);
         ticker.setDuration(1000);
         ticker.setRepeatCount(ValueAnimator.INFINITE);
@@ -172,13 +161,13 @@ final class RunOverlay extends FrameLayout {
                 if ("done".equals(found.status)) {
                     succeed();
                 } else if ("failed".equals(found.status)) {
-                    fail("The download failed. Try again, or tap Show browser to see the page.");
+                    fail("The download failed. Please try again.");
                 } else {
                     dlFraction = found.size > 0 ? Math.min(1f, (float) found.done / found.size) : -1f;
                     if (phase == RUN && active >= total - 1) phase = DOWNLOADING;
                 }
             } else if (phase == DOWNLOADING && SystemClock.uptimeMillis() - allStepsAt > 60000) {
-                fail("The download did not start. Tap Show browser to see the page.");
+                fail("The download did not start. Please try again.");
             }
         } catch (Exception ignored) {
         }
@@ -191,7 +180,6 @@ final class RunOverlay extends FrameLayout {
         successAt = now;
         phase = SUCCESS;
         anim.startBurst();
-        if (showBrowser) toggleBrowser();
     }
 
     private void fail(String msg) {
@@ -199,53 +187,8 @@ final class RunOverlay extends FrameLayout {
         message = msg;
     }
 
-    private void toggleBrowser() {
-        showBrowser = !showBrowser;
-        anim.setVisibility(showBrowser ? View.GONE : View.VISIBLE);
-        pill.setVisibility(showBrowser ? View.VISIBLE : View.GONE);
-        if (showBrowser) activity.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
-        else activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
-    }
-
     private boolean finished() {
         return phase == SUCCESS || phase == FAILED || phase == STOPPED;
-    }
-
-    // ---------------------------------------------------------------- the small "back to the animation" button
-
-    private final class PillView extends View {
-        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final RectF r = new RectF();
-
-        PillView(Context c) {
-            super(c);
-        }
-
-        @Override
-        protected void onMeasure(int w, int h) {
-            float d = getResources().getDisplayMetrics().density;
-            setMeasuredDimension((int) (150 * d), (int) (44 * d));
-        }
-
-        @Override
-        protected void onDraw(Canvas c) {
-            float d = getResources().getDisplayMetrics().density;
-            r.set(0, 0, getWidth(), getHeight());
-            p.setStyle(Paint.Style.FILL);
-            p.setColor(0xF2241B3F);
-            c.drawRoundRect(r, getHeight() / 2f, getHeight() / 2f, p);
-            p.setColor(0xFFFFFFFF);
-            p.setTextSize(14 * d);
-            p.setTypeface(Typeface.DEFAULT_BOLD);
-            p.setTextAlign(Paint.Align.CENTER);
-            c.drawText("Show animation", getWidth() / 2f, getHeight() / 2f + 5 * d, p);
-        }
-
-        @Override
-        public boolean onTouchEvent(MotionEvent e) {
-            if (e.getAction() == MotionEvent.ACTION_UP) toggleBrowser();
-            return true;
-        }
     }
 
     // ---------------------------------------------------------------- the animation
@@ -256,9 +199,8 @@ final class RunOverlay extends FrameLayout {
         private final Random rnd = new Random(11);
         private final float d;
 
-        private Shader bgShader, sweepShader, glowShader;
+        private Shader sweepShader, glowShader;
         private float cx, cy, R;
-        private float[] px, py, pv, ps, pph;
         private float progShown = 0f;
         private long last = 0;
 
@@ -266,8 +208,7 @@ final class RunOverlay extends FrameLayout {
         private float[] fx, fy, fvx, fvy, fr, frv;
         private int[] fc;
         private long burstAt = 0;
-        private final boolean[] hit = new boolean[2]; // 0 = stop/done button, 1 = browser button
-        private final RectF btnMain = new RectF(), btnBrowser = new RectF();
+        private final RectF btnMain = new RectF();
 
         AnimView(Context c) {
             super(c);
@@ -303,22 +244,8 @@ final class RunOverlay extends FrameLayout {
             cx = w / 2f;
             R = Math.min(w * 0.24f, h * 0.13f);
             cy = Math.min(h * 0.27f, 64 * d + R + 40 * d);
-            bgShader = new LinearGradient(0, 0, 0, h, new int[]{0xFF0B0816, 0xFF1A1038, 0xFF0B0816}, null, Shader.TileMode.CLAMP);
             sweepShader = new SweepGradient(cx, cy, new int[]{0xFF8B5CF6, 0xFF22D3EE, 0xFF8B5CF6}, null);
             glowShader = new RadialGradient(0, 0, 1f, new int[]{0x668B5CF6, 0x00000000}, null, Shader.TileMode.CLAMP);
-            int n = 42;
-            px = new float[n];
-            py = new float[n];
-            pv = new float[n];
-            ps = new float[n];
-            pph = new float[n];
-            for (int i = 0; i < n; i++) {
-                px[i] = rnd.nextFloat() * w;
-                py[i] = rnd.nextFloat() * h;
-                pv[i] = (10 + rnd.nextFloat() * 34) * d;
-                ps[i] = (1 + rnd.nextFloat() * 2.4f) * d;
-                pph[i] = rnd.nextFloat() * 6.28f;
-            }
         }
 
         private float ease(float x) {
@@ -328,29 +255,14 @@ final class RunOverlay extends FrameLayout {
         @Override
         protected void onDraw(Canvas c) {
             int W = getWidth(), H = getHeight();
-            if (W == 0 || H == 0 || bgShader == null) return;
+            if (W == 0 || H == 0 || sweepShader == null) return;
             long nowMs = SystemClock.uptimeMillis();
             float t = nowMs / 1000f;
             float dt = last == 0 ? 0.016f : Math.min(0.05f, (nowMs - last) / 1000f);
             last = nowMs;
 
-            // background
-            p.setStyle(Paint.Style.FILL);
-            p.setShader(bgShader);
-            c.drawRect(0, 0, W, H, p);
-            p.setShader(null);
-
-            // drifting lights
-            for (int i = 0; i < px.length; i++) {
-                py[i] -= pv[i] * dt;
-                if (py[i] < -10 * d) {
-                    py[i] = H + 10 * d;
-                    px[i] = rnd.nextFloat() * W;
-                }
-                float tw = 0.5f + 0.5f * (float) Math.sin(t * 1.6f + pph[i]);
-                p.setColor(((int) ((0.10f + 0.30f * tw) * 255) << 24) | 0xC8B8FF);
-                c.drawCircle(px[i], py[i], ps[i], p);
-            }
+            // pure black background
+            c.drawColor(0xFF000000);
 
             boolean ok = phase == SUCCESS;
             boolean bad = phase == FAILED || phase == STOPPED;
@@ -361,6 +273,7 @@ final class RunOverlay extends FrameLayout {
             c.save();
             c.translate(cx, cy);
             c.scale(gr, gr);
+            p.setStyle(Paint.Style.FILL);
             p.setShader(glowShader);
             c.drawRect(-1, -1, 1, 1, p);
             p.setShader(null);
@@ -624,21 +537,14 @@ final class RunOverlay extends FrameLayout {
         private void drawButtons(Canvas c, int W, int H) {
             float bh = 48 * d;
             float by = H - bh - 20 * d;
-            float gap = 12 * d;
-            float side = 20 * d;
-            float half = (W - side * 2 - gap) / 2f;
-            btnBrowser.set(side, by, side + half, by + bh);
-            btnMain.set(side + half + gap, by, W - side, by + bh);
+            float side = 24 * d;
+            btnMain.set(side, by, W - side, by + bh);
             p.setStyle(Paint.Style.FILL);
-            p.setColor(0xFF241B3F);
-            c.drawRoundRect(btnBrowser, bh / 2f, bh / 2f, p);
             p.setColor(finished() ? (phase == SUCCESS ? 0xFF8B5CF6 : 0xFF3A2F63) : 0xFF3B1F3A);
             c.drawRoundRect(btnMain, bh / 2f, bh / 2f, p);
             p.setTextAlign(Paint.Align.CENTER);
             p.setTypeface(Typeface.DEFAULT_BOLD);
             p.setTextSize(15 * d);
-            p.setColor(0xFFFFFFFF);
-            c.drawText("Show browser", btnBrowser.centerX(), btnBrowser.centerY() + 5 * d, p);
             p.setColor(finished() ? 0xFFFFFFFF : 0xFFFF9FB0);
             c.drawText(finished() ? (phase == SUCCESS ? "Done" : "Close") : "Stop", btnMain.centerX(), btnMain.centerY() + 5 * d, p);
         }
@@ -649,9 +555,7 @@ final class RunOverlay extends FrameLayout {
             if (a == MotionEvent.ACTION_DOWN) return true;
             if (a == MotionEvent.ACTION_UP) {
                 float x = e.getX(), y = e.getY();
-                if (btnBrowser.contains(x, y)) {
-                    toggleBrowser();
-                } else if (btnMain.contains(x, y)) {
+                if (btnMain.contains(x, y)) {
                     if (finished()) activity.finish();
                     else if (onStop != null) onStop.run();
                 }
