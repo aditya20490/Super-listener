@@ -1,6 +1,5 @@
 package com.taskautomator;
 
-import android.app.Activity;
 import android.content.Intent;
 
 import com.facebook.react.bridge.Promise;
@@ -30,10 +29,7 @@ public class TaskAutomatorModule extends ReactContextBaseJavaModule {
         return "TaskAutomator";
     }
 
-    /**
-     * run(template, link, selector): replaces the typed link in the recorded steps, then starts the run
-     * in the hidden run screen. Resolves with { steps, token }; give the token to status().
-     */
+    /** run(template, link, selector): replaces the typed link in the recorded steps, then opens the runner screen. */
     @ReactMethod
     public void run(String template, String link, String selector, Promise promise) {
         if (template == null || template.isEmpty()) { promise.reject("E_TASK", "No task template given"); return; }
@@ -57,39 +53,17 @@ public class TaskAutomatorModule extends ReactContextBaseJavaModule {
             p.id = RUN_ID;
             new ProjectStore(getReactApplicationContext()).save(p);
 
-            // the hidden run screen sits on top of the player, see-through and touch-through
-            long token = System.currentTimeMillis();
-            RunTracker.begin(token);
-            Intent i = new Intent(getReactApplicationContext(), BrowserRunActivity.class);
+            Intent i = new Intent(getReactApplicationContext(), BrowserActivity.class);
             i.putExtra("mode", "run");
             i.putExtra("projectId", RUN_ID);
-            Activity current = getCurrentActivity();
-            if (current != null) {
-                current.startActivity(i);
-            } else {
-                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                getReactApplicationContext().startActivity(i);
-            }
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getReactApplicationContext().startActivity(i);
 
             WritableMap ret = Arguments.createMap();
             ret.putInt("steps", p.steps.length());
-            ret.putDouble("token", (double) token);
             promise.resolve(ret);
         } catch (Exception e) {
             promise.reject("E_RUN", "Could not start the task: " + e.getMessage());
-        }
-    }
-
-    /**
-     * status(token): where the run started by run() stands. Read-only.
-     * { phase: idle | starting | steps | downloading | done | failed, step, total, done, size, name, message }
-     */
-    @ReactMethod
-    public void status(double token, Promise promise) {
-        try {
-            promise.resolve(RunTracker.snapshot((long) token));
-        } catch (Exception e) {
-            promise.reject("E_STATUS", "Could not read the status: " + e.getMessage());
         }
     }
 
