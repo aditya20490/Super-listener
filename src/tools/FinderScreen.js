@@ -26,6 +26,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Engine from '../audioEngine';
 import { Screen, useAppTheme } from './Tools';
 import { TASK, COUNTRY_LIST } from './finderData';
+import { useDownload, trackDownload, dismissDownload, isDownloadActive } from './finderCore';
+import DownloadBar from './DownloadBar';
 
 let WebBrowser = null;
 try {
@@ -211,7 +213,7 @@ export default function FinderScreen() {
   // songs
   const [link, setLink] = useState('');
   const [log, setLog] = useState([]);
-  const [busy, setBusy] = useState(false);
+  const dl = useDownload(); // the download's progress (finderCore.js), shown inside the Download card
   const [songQ, setSongQ] = useState('');
   const [songs, setSongs] = useState(null);
   const [songMsg, setSongMsg] = useState('');
@@ -293,7 +295,8 @@ export default function FinderScreen() {
   };
 
   // The download. The steps are exactly the recorded ones; only the song link changes each time.
-  const startDownload = async () => {
+  // Nothing opens: the Download card below shows the progress, then "Done".
+  const startDownload = () => {
     setLog([]);
     const l = normaliseLink(link);
     if (!l) {
@@ -305,15 +308,7 @@ export default function FinderScreen() {
       return;
     }
     stopPreview();
-    setBusy(true);
-    try {
-      setLog([{ k: '', m: 'Starting. A browser screen opens and does the steps for you.' }]);
-      const out = await TA.run(TASK, l, '#id_url');
-      setLog([{ k: 'good', m: 'Running ' + out.steps + ' steps. The file lands in your Downloads folder.' }]);
-    } catch (e) {
-      setLog([{ k: 'bad', m: 'Could not start: ' + (e && e.message ? e.message : e) }]);
-    }
-    setTimeout(() => setBusy(false), 1500);
+    trackDownload(l);
   };
 
   // ---------- covers ----------
@@ -462,6 +457,22 @@ export default function FinderScreen() {
     opacity: disabled ? 0.55 : 1,
   });
   const goText = { color: t.onAccent, fontSize: 17, fontWeight: '700' };
+
+  // the Download card: this link's download state (a download of another song only shows as busy)
+  const curLink = normaliseLink(link);
+  const mineDl = !!curLink && dl.link === curLink;
+  const dlActive = isDownloadActive(dl);
+  const dlDone = mineDl && dl.phase === 'done';
+  const dlFailed = mineDl && dl.phase === 'failed';
+  const dlLabel = dlDone
+    ? 'Done'
+    : dlActive
+    ? dl.phase === 'downloading' && dl.pct >= 0
+      ? 'Downloading ' + dl.pct + '%'
+      : dl.phase === 'downloading'
+      ? 'Downloading...'
+      : 'Preparing...'
+    : 'Download';
   const ghostBtn = {
     flex: 1,
     alignItems: 'center',
@@ -552,15 +563,27 @@ export default function FinderScreen() {
             onPress={() => {
               setLink('');
               setLog([]);
+              dismissDownload();
             }}
           >
             <Text style={{ color: t.text, fontSize: 15, fontWeight: '600' }}>Clear</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={[goBtn(busy), { flex: 2 }]} activeOpacity={0.85} disabled={busy} onPress={startDownload}>
-            <Text style={goText}>Download</Text>
+          <TouchableOpacity
+            style={[goBtn(dlActive), { flex: 2 }, dlDone ? { backgroundColor: '#34c759', opacity: 1 } : null]}
+            activeOpacity={0.85}
+            disabled={dlActive}
+            onPress={() => (dlDone ? dismissDownload() : startDownload())}
+          >
+            <Text style={[goText, dlDone ? { color: '#000000' } : null]}>{dlLabel}</Text>
           </TouchableOpacity>
         </View>
+        {dlActive ? (
+          <View style={{ marginTop: 14 }}>
+            <DownloadBar t={t} pct={dl.pct} />
+          </View>
+        ) : null}
         <View style={{ marginTop: 12 }}>
+          {dlFailed ? <Text style={{ fontSize: 13, lineHeight: 21, color: '#ff453a' }}>{dl.message}</Text> : null}
           {log.map((x, i) => (
             <Text key={i} style={{ fontSize: 13, lineHeight: 21, color: x.k === 'bad' ? '#ff453a' : x.k === 'good' ? '#34c759' : t.muted }}>
               {x.m}
