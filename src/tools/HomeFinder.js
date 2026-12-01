@@ -2,7 +2,8 @@
 // When nothing on the phone matches what you typed, this takes the place of "Nothing matches your search.":
 // it looks the song up online (the same search as Music Finder > Songs), shows the same result rows
 // (cover, title, artist - album, Preview, Copy link), and adds a Download button on each row that runs the same
-// download as Music Finder. Nothing on your phone is searched or changed here.
+// download as Music Finder. While it downloads, that row shows a small progress bar, then a green Done button
+// (tap it and the row's buttons come back). No popup screen opens. Nothing on your phone is searched or changed here.
 // It shows by itself when there is no local match, and HomeFinderMore (bottom of the list) shows it on tap when there is one.
 import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, Image, TouchableOpacity, ActivityIndicator } from 'react-native';
@@ -11,7 +12,8 @@ import { WebView } from 'react-native-webview';
 import { Ionicons } from '@expo/vector-icons';
 import * as Engine from '../audioEngine';
 import { useTheme } from '../theme';
-import { TA, normaliseLink, openInApp, searchSongsOnline, runDownload, markLinkSeen } from './finderCore';
+import { TA, normaliseLink, openInApp, searchSongsOnline, markLinkSeen, trackDownload, dismissDownload, isDownloadActive, useDownload } from './finderCore';
+import DownloadBar from './DownloadBar';
 
 const WAIT_MS = 600; // waits for you to stop typing before asking the internet
 const KEEP_MS = 10 * 60 * 1000; // the same search shown again within 10 minutes does not ask again
@@ -38,7 +40,7 @@ export default function HomeFinder({ query, alsoOnline }) {
   });
   const [tryNo, setTryNo] = useState(0);
   const [playingId, setPlayingId] = useState(null);
-  const [busyId, setBusyId] = useState(null);
+  const dl = useDownload();
   const [log, setLog] = useState(null);
   const [copied, setCopied] = useState('');
   const previewRef = useRef(null);
@@ -128,7 +130,8 @@ export default function HomeFinder({ query, alsoOnline }) {
   };
 
   // ---------- download ----------
-  const startDownload = async (s) => {
+  // The same background download as before. Nothing opens; the song's row shows the progress (see trackDownload in finderCore.js).
+  const startDownload = (s) => {
     const l = normaliseLink(s.apple);
     if (!l) {
       setLog({ k: 'bad', m: 'This result has no Apple Music song link, so it can not be downloaded.' });
@@ -139,15 +142,8 @@ export default function HomeFinder({ query, alsoOnline }) {
       return;
     }
     stopPreview();
-    setBusyId(s.id);
-    setLog({ k: '', m: 'Starting "' + s.title + '". A browser screen opens and does the steps for you.' });
-    try {
-      const out = await runDownload(l);
-      if (alive.current) setLog({ k: 'good', m: 'Running ' + out.steps + ' steps. The file lands in your Downloads folder.' });
-    } catch (e) {
-      if (alive.current) setLog({ k: 'bad', m: 'Could not start: ' + (e && e.message ? e.message : e) });
-    }
-    later(() => setBusyId(null), 1500);
+    setLog(null);
+    trackDownload(l);
   };
 
   // One tap puts the song's Apple Music link on the clipboard (marked as seen, so Music Finder does not pop open for it)
@@ -170,7 +166,7 @@ export default function HomeFinder({ query, alsoOnline }) {
   const cur = res.q === q ? res : null;
   const list = cur ? cur.list : null;
 
-  const iconBtn = (key, icon, color, bg, onPress, label, disabled, busy) => (
+  const iconBtn = (key, icon, color, bg, onPress, label, disabled) => (
     <TouchableOpacity
       key={key}
       onPress={onPress}
@@ -180,9 +176,24 @@ export default function HomeFinder({ query, alsoOnline }) {
       hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
       style={{ width: 38, height: 38, borderRadius: 10, marginLeft: 6, backgroundColor: bg, alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.5 : 1 }}
     >
-      {busy ? <ActivityIndicator size="small" color={color} /> : <Ionicons name={icon} size={19} color={color} />}
+      <Ionicons name={icon} size={19} color={color} />
     </TouchableOpacity>
   );
+
+  // the green "Done" / red "Failed" button that replaces the three buttons for one row
+  const pill = (key, text, bg, fg, onPress, label) => (
+    <TouchableOpacity
+      key={key}
+      onPress={onPress}
+      activeOpacity={0.8}
+      accessibilityLabel={label}
+      style={{ marginLeft: 8, paddingHorizontal: 18, height: 38, borderRadius: 10, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }}
+    >
+      <Text style={{ color: fg, fontWeight: '800', fontSize: 14 }}>{text}</Text>
+    </TouchableOpacity>
+  );
+
+  const anyActive = isDownloadActive(dl);
 
   return (
     <View style={{ marginHorizontal: 16, marginTop: 14, paddingBottom: 8 }}>
@@ -222,27 +233,50 @@ export default function HomeFinder({ query, alsoOnline }) {
       ) : null}
 
       {list
-        ? list.map((s) => (
-            <TouchableOpacity
-              key={s.id}
-              activeOpacity={0.85}
-              onPress={() => openInApp(s.apple)}
-              style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: t.card, borderWidth: 1, borderColor: line, borderRadius: 14, padding: 10, marginBottom: 10 }}
-            >
-              <Image source={{ uri: s.art }} style={{ width: 60, height: 60, borderRadius: 8, backgroundColor: line }} />
-              <View style={{ flex: 1, minWidth: 0, marginLeft: 12 }}>
-                <Text style={{ color: t.text, fontWeight: '700' }} numberOfLines={1}>
-                  {s.title}
-                </Text>
-                <Text style={{ color: t.muted, fontSize: 14, marginTop: 2 }} numberOfLines={1}>
-                  {s.artist + ' \u2022 ' + s.album}
-                </Text>
-              </View>
-              {s.preview ? iconBtn('pv', playingId === s.id ? 'stop' : 'play', t.text, line, () => togglePreview(s), playingId === s.id ? 'Stop preview' : 'Preview') : null}
-              {s.apple ? iconBtn('cp', copied === s.apple ? 'checkmark' : 'copy-outline', copied === s.apple ? t.accent : t.text, line, () => copyLink(s), 'Copy link') : null}
-              {s.apple ? iconBtn('dl', 'download-outline', t.onAccent, t.accent, () => startDownload(s), 'Download', busyId !== null, busyId === s.id) : null}
-            </TouchableOpacity>
-          ))
+        ? list.map((s) => {
+            const l = s.apple ? normaliseLink(s.apple) : null;
+            const mine = !!l && dl.link === l && dl.phase !== 'idle';
+            const running = mine && isDownloadActive(dl);
+            const isDone = mine && dl.phase === 'done';
+            const isFail = mine && dl.phase === 'failed';
+            const label = dl.phase === 'downloading' && dl.pct >= 0 ? dl.pct + '%' : dl.phase === 'downloading' ? 'Downloading...' : 'Preparing...';
+            return (
+              <TouchableOpacity
+                key={s.id}
+                activeOpacity={0.85}
+                onPress={() => openInApp(s.apple)}
+                style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: t.card, borderWidth: 1, borderColor: line, borderRadius: 14, padding: 10, marginBottom: 10 }}
+              >
+                <Image source={{ uri: s.art }} style={{ width: 60, height: 60, borderRadius: 8, backgroundColor: line }} />
+                <View style={{ flex: 1, minWidth: 0, marginLeft: 12 }}>
+                  <Text style={{ color: t.text, fontWeight: '700' }} numberOfLines={1}>
+                    {s.title}
+                  </Text>
+                  {running ? (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 10 }}>
+                      <View style={{ flex: 1 }}>
+                        <DownloadBar t={t} pct={dl.pct} />
+                      </View>
+                      <Text style={{ color: t.muted, fontSize: 12, fontWeight: '700', marginLeft: 10 }}>{label}</Text>
+                    </View>
+                  ) : isFail ? (
+                    <Text style={{ color: '#ff453a', fontSize: 13, marginTop: 2 }} numberOfLines={2}>
+                      {dl.message}
+                    </Text>
+                  ) : (
+                    <Text style={{ color: t.muted, fontSize: 14, marginTop: 2 }} numberOfLines={1}>
+                      {s.artist + ' \u2022 ' + s.album}
+                    </Text>
+                  )}
+                </View>
+                {isDone ? pill('done', 'Done', '#34c759', '#000000', () => dismissDownload(), 'Done') : null}
+                {isFail ? pill('fail', 'Failed', '#ff453a', '#ffffff', () => dismissDownload(), 'Dismiss') : null}
+                {!running && !isDone && !isFail && s.preview ? iconBtn('pv', playingId === s.id ? 'stop' : 'play', t.text, line, () => togglePreview(s), playingId === s.id ? 'Stop preview' : 'Preview') : null}
+                {!running && !isDone && !isFail && s.apple ? iconBtn('cp', copied === s.apple ? 'checkmark' : 'copy-outline', copied === s.apple ? t.accent : t.text, line, () => copyLink(s), 'Copy link') : null}
+                {!running && !isDone && !isFail && s.apple ? iconBtn('dl', 'download-outline', t.onAccent, t.accent, () => startDownload(s), 'Download', anyActive) : null}
+              </TouchableOpacity>
+            );
+          })
         : null}
 
       {/* hidden: plays the preview clips */}
