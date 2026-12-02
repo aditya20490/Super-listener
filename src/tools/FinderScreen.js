@@ -70,36 +70,34 @@ const COUNTRIES = [
 ].concat(ALL_COUNTRIES.filter((c) => c.code !== 'us' && c.code !== 'gb').sort((a, b) => a.name.localeCompare(b.name)));
 
 // ---------- the same rules Music Finder uses ----------
+// Note: the links are read as plain text on purpose. React Native's built-in URL tool is incomplete
+// (it can not read the ?i= part), which is why the old album-link fix silently did nothing.
 function appleUrl(u) {
-  try {
-    const x = new URL(u);
-    x.hostname = 'music.apple.com';
-    x.searchParams.delete('uo');
-    return x.toString();
-  } catch (e) {
-    return u;
-  }
+  if (!u) return u;
+  return String(u)
+    .replace(/^(https?:\/\/)[^/]+/i, '$1music.apple.com')
+    .replace(/([?&])uo=[^&#]*&?/i, '$1')
+    .replace(/[?&]$/, '');
 }
 
-// An album link with ?i=<songId> is turned into the song link (/song/<name>/<songId>), because album links often fail to download.
-function toSongLink(v) {
-  try {
-    const u = new URL(v);
-    const id = u.searchParams.get('i');
-    const m = u.pathname.match(/^\/([a-z]{2})\/album\/(?:([^/]+)\/)?\d+\/?$/i);
-    if (id && /^\d+$/.test(id) && m) {
-      return 'https://music.apple.com/' + m[1] + '/song/' + (m[2] || 'song') + '/' + id;
-    }
-  } catch (e) {}
-  return v;
+// Whatever Apple Music link comes in (song link, or album link with ?i=<songId>), the answer is always the song link:
+// https://music.apple.com/<country>/song/<name>/<songId>
+function toSongLink(raw) {
+  const m = String(raw || '').match(/(?:https?:\/\/)?(?:music|itunes|embed\.music)\.apple\.com\/([a-z]{2})\/(song|album)\/(?:([^/?#\s]+)\/)?(?:id)?(\d+)\/?(?:[?#]([^#\s]*))?/i);
+  if (!m) return null;
+  const country = m[1].toLowerCase();
+  const kind = m[2].toLowerCase();
+  const name = m[3] || 'song';
+  const id = m[4];
+  if (kind === 'song') return 'https://music.apple.com/' + country + '/song/' + (m[3] ? m[3] + '/' : '') + id;
+  const im = (m[5] || '').match(/(?:^|&)i=(\d+)/);
+  if (im) return 'https://music.apple.com/' + country + '/song/' + name + '/' + im[1];
+  return null; // a plain album link has no single song in it
 }
 
 function normaliseLink(raw) {
-  let v = String(raw || '').trim();
+  const v = String(raw || '').trim();
   if (!v) return null;
-  if (!/^https?:\/\//i.test(v)) v = 'https://' + v;
-  if (!/music\.apple\.com\//i.test(v)) return null;
-  if (!/\/song\//i.test(v) && !/[?&]i=\d+/.test(v)) return null; // a song link, or an album link with ?i=
   return toSongLink(v);
 }
 
@@ -316,6 +314,7 @@ export default function FinderScreen() {
       setLog([{ k: 'bad', m: 'Task Automator is not available in this build.' }]);
       return;
     }
+    setLink(l); // shows the song link that is really used
     stopPreview();
     setBusy(true);
     try {
