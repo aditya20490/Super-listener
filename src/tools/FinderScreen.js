@@ -1,5 +1,5 @@
 // Music Finder, built into the player. Same pages as your Music Finder app: Songs (download + search + previews),
-// Covers, Lyrics and Automate. It opens from the hamburger menu at the top left of the player, or by itself
+// Covers and Lyrics. It opens from the hamburger menu at the top left of the player, or by itself
 // when you copy an Apple Music song link.
 import React, { useEffect, useRef, useState } from 'react';
 import {
@@ -41,7 +41,6 @@ const NAV = [
   { key: 'songs', label: 'Songs' },
   { key: 'covers', label: 'Covers' },
   { key: 'lyrics', label: 'Lyrics' },
-  { key: 'automate', label: 'Automate' },
 ];
 
 const ENTITIES = [
@@ -381,16 +380,7 @@ export default function FinderScreen() {
     openInApp('https://www.lyricsify.com/search?q=' + encodeURIComponent(q).replace(/%20/g, '+'));
   };
 
-  const openAutomator = () => {
-    if (TA && TA.openHome) TA.openHome();
-    else Alert.alert('Not available', 'Task Automator is not available in this build.');
-  };
-
   const goTab = (key) => {
-    if (key === 'automate') {
-      openAutomator();
-      return;
-    }
     if (key !== 'songs') stopPreview();
     setTab(key);
   };
@@ -400,11 +390,6 @@ export default function FinderScreen() {
     const sub = DeviceEventEmitter.addListener('openFinder', (p) => {
       const info = p || {};
       const wanted = info.tab || 'songs';
-      if (wanted === 'automate') {
-        setMenu(false);
-        openAutomator();
-        return;
-      }
       setMenu(false);
       setOpen(true);
       setTab(wanted);
@@ -804,7 +789,6 @@ export default function FinderScreen() {
             {menuItem('songs', 'musical-notes', 'Songs', 'Download from Apple Music, find songs')}
             {menuItem('covers', 'image', 'Covers', 'Standard and uncompressed album art')}
             {menuItem('lyrics', 'document-text', 'Lyrics', 'Search Lyricsify')}
-            {menuItem('automate', 'flash', 'Automate', 'Open Task Automator')}
           </View>
           <TouchableOpacity style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.55)' }} activeOpacity={1} onPress={() => setMenu(false)} />
         </View>
@@ -819,7 +803,7 @@ export default function FinderScreen() {
           <View style={{ flexDirection: 'row', backgroundColor: t.card, borderTopWidth: 1, borderTopColor: line }}>
             {NAV.map((x) => (
               <TouchableOpacity key={x.key} activeOpacity={0.7} onPress={() => goTab(x.key)} style={{ flex: 1, paddingVertical: 16, alignItems: 'center' }}>
-                <Text style={{ fontSize: 15, fontWeight: '700', color: tab === x.key && x.key !== 'automate' ? t.accent : t.muted }}>{x.label}</Text>
+                <Text style={{ fontSize: 15, fontWeight: '700', color: tab === x.key ? t.accent : t.muted }}>{x.label}</Text>
               </TouchableOpacity>
             ))}
           </View>
