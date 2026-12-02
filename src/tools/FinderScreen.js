@@ -82,13 +82,26 @@ function appleUrl(u) {
   }
 }
 
+// An album link with ?i=<songId> is turned into the song link (/song/<name>/<songId>), because album links often fail to download.
+function toSongLink(v) {
+  try {
+    const u = new URL(v);
+    const id = u.searchParams.get('i');
+    const m = u.pathname.match(/^\/([a-z]{2})\/album\/(?:([^/]+)\/)?\d+\/?$/i);
+    if (id && /^\d+$/.test(id) && m) {
+      return 'https://music.apple.com/' + m[1] + '/song/' + (m[2] || 'song') + '/' + id;
+    }
+  } catch (e) {}
+  return v;
+}
+
 function normaliseLink(raw) {
   let v = String(raw || '').trim();
   if (!v) return null;
   if (!/^https?:\/\//i.test(v)) v = 'https://' + v;
   if (!/music\.apple\.com\//i.test(v)) return null;
   if (!/\/song\//i.test(v) && !/[?&]i=\d+/.test(v)) return null; // a song link, or an album link with ?i=
-  return v;
+  return toSongLink(v);
 }
 
 function buildSearchUrl(query, entity, country) {
