@@ -43,7 +43,7 @@ patch('src/tools/FinderScreen.js', [
   ],
   [
     "menuItem('editor'",
-    "{menuItem('automate', 'flash', 'Automate', 'Open Task Automator')}",
+    "{menuItem('lyrics', 'document-text', 'Lyrics', 'Search Lyricsify')}",
     "\n            <Text style={{ color: t.accent, fontSize: 12, fontWeight: '700', letterSpacing: 1, textTransform: 'uppercase', marginHorizontal: 12, marginTop: 22, marginBottom: 6 }}>\n              Audio\n            </Text>\n            {menuItem('editor', 'cut', 'Audio Editor', 'Trim, fade, loop and more')}",
     'after',
   ],
