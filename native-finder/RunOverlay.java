@@ -191,6 +191,100 @@ final class RunOverlay extends FrameLayout {
         return phase == SUCCESS || phase == FAILED || phase == STOPPED;
     }
 
+    // ---------------------------------------------------------------- the secret way to see the real browser
+    // Draw a capital A with one finger, without lifting it, anywhere on this screen: the real browser page
+    // (the one doing the steps) is shown. Nothing is drawn under the finger and nothing on screen hints at it.
+
+    private void revealBrowser() {
+        if (closed) return;
+        try {
+            activity.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM); // the page can be typed into now
+        } catch (Exception ignored) {
+        }
+        try {
+            ticker.cancel();
+        } catch (Exception ignored) {
+        }
+        setVisibility(View.GONE);
+    }
+
+    /** pts = x0,y0,x1,y1,... in screen pixels (y grows downward); d = screen density. True for one stroke that looks like an A. */
+    private static boolean isCapitalA(float[] pts, int n, float d) {
+        if (n < 12) return false;
+        float minX = 1e9f, maxX = -1e9f, minY = 1e9f, maxY = -1e9f;
+        for (int i = 0; i < n; i++) {
+            float x = pts[2 * i], y = pts[2 * i + 1];
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+        }
+        float bw = maxX - minX, bh = maxY - minY;
+        if (bh < 90 * d || bw < 60 * d) return false; // too small to be a deliberate letter
+
+        // the top of the letter
+        int a = 0;
+        for (int i = 0; i < n; i++) if (pts[2 * i + 1] < pts[2 * a + 1]) a = i;
+        float ax = pts[2 * a];
+        if (ax < minX + 0.25f * bw || ax > maxX - 0.25f * bw) return false;
+
+        // the lowest point before the top (first leg) and after the top (second leg)
+        int l = 0;
+        for (int i = 0; i <= a; i++) if (pts[2 * i + 1] > pts[2 * l + 1]) l = i;
+        int r = a;
+        for (int i = a; i < n; i++) if (pts[2 * i + 1] > pts[2 * r + 1]) r = i;
+        float lx = pts[2 * l], ly = pts[2 * l + 1], rx = pts[2 * r], ry = pts[2 * r + 1];
+        if (ly < minY + 0.55f * bh || ry < minY + 0.55f * bh) return false;
+        if (Math.abs(lx - ax) < 0.12f * bw || Math.abs(rx - ax) < 0.12f * bw) return false;
+        if ((lx - ax) * (rx - ax) >= 0) return false; // the two legs are on opposite sides of the top
+
+        // the first leg climbs and the second one comes down (a scribble does not count)
+        if (!mostlyMoves(pts, l, a, true) || !mostlyMoves(pts, a, r, false)) return false;
+
+        // the crossbar, way 1: after the second leg, the finger goes back over to the first leg's side at middle height
+        float side = Math.signum(lx - ax);
+        for (int i = r; i < n; i++) {
+            float x = pts[2 * i], y = pts[2 * i + 1];
+            float rel = (y - minY) / bh;
+            if (Math.signum(x - ax) == side && Math.abs(x - ax) >= 0.08f * bw && rel >= 0.28f && rel <= 0.88f) return true;
+        }
+        // the crossbar, way 2: a flat sweep across the middle of the letter, anywhere in the stroke
+        return flatSweep(pts, n, minY, bw, bh, ax);
+    }
+
+    // from index s to e the finger moves mostly up (up = true) or mostly down (up = false)
+    private static boolean mostlyMoves(float[] p, int s, int e, boolean up) {
+        if (e - s < 3) return false;
+        float good = 0, total = 0;
+        for (int i = s; i < e; i++) {
+            float dy = p[2 * (i + 1) + 1] - p[2 * i + 1];
+            float dx = p[2 * (i + 1)] - p[2 * i];
+            float len = (float) Math.sqrt(dx * dx + dy * dy);
+            total += len;
+            if (up ? dy <= 0 : dy >= 0) good += len;
+        }
+        return total > 0 && good / total >= 0.75f;
+    }
+
+    private static boolean flatSweep(float[] p, int n, float minY, float bw, float bh, float ax) {
+        for (int i = 0; i < n - 1; i++) {
+            float x0 = p[2 * i], y0 = p[2 * i + 1];
+            float xmin = x0, xmax = x0, ysum = y0;
+            int cnt = 1;
+            for (int j = i + 1; j < n; j++) {
+                float nx = p[2 * j] - x0, ny = p[2 * j + 1] - y0;
+                if (Math.abs(ny) > 0.22f * Math.max(Math.abs(nx), 0.25f * bw) + 0.04f * bh) break;
+                xmin = Math.min(xmin, p[2 * j]);
+                xmax = Math.max(xmax, p[2 * j]);
+                ysum += p[2 * j + 1];
+                cnt++;
+            }
+            float rel = ((ysum / cnt) - minY) / bh;
+            if (xmax - xmin >= 0.35f * bw && xmin < ax && xmax > ax && rel >= 0.3f && rel <= 0.85f) return true;
+        }
+        return false;
+    }
+
     // ---------------------------------------------------------------- the animation
 
     private final class AnimView extends View {
@@ -549,13 +643,64 @@ final class RunOverlay extends FrameLayout {
             c.drawText(finished() ? (phase == SUCCESS ? "Done" : "Close") : "Stop", btnMain.centerX(), btnMain.centerY() + 5 * d, p);
         }
 
+        // the finger's path (only kept in memory, never drawn)
+        private final float[] gp = new float[2400];
+        private int gn = 0;
+        private float downX, downY, lastX, lastY, travel;
+
+        private void addPoint(float x, float y) {
+            if (gn >= gp.length / 2) { // full: keep every second point, so a long stroke still fits
+                int k = 0;
+                for (int i = 0; i < gn; i += 2) {
+                    gp[2 * k] = gp[2 * i];
+                    gp[2 * k + 1] = gp[2 * i + 1];
+                    k++;
+                }
+                gn = k;
+            }
+            gp[2 * gn] = x;
+            gp[2 * gn + 1] = y;
+            gn++;
+        }
+
+        private void track(float x, float y) {
+            travel += (float) Math.hypot(x - lastX, y - lastY);
+            lastX = x;
+            lastY = y;
+            addPoint(x, y);
+        }
+
         @Override
         public boolean onTouchEvent(MotionEvent e) {
-            int a = e.getAction();
-            if (a == MotionEvent.ACTION_DOWN) return true;
+            int a = e.getActionMasked();
+            if (a == MotionEvent.ACTION_DOWN) {
+                gn = 0;
+                travel = 0;
+                downX = e.getX();
+                downY = e.getY();
+                lastX = downX;
+                lastY = downY;
+                addPoint(downX, downY);
+                return true;
+            }
+            if (a == MotionEvent.ACTION_MOVE) {
+                for (int h = 0; h < e.getHistorySize(); h++) track(e.getHistoricalX(h), e.getHistoricalY(h));
+                track(e.getX(), e.getY());
+                return true;
+            }
+            if (a == MotionEvent.ACTION_CANCEL) {
+                gn = 0;
+                return true;
+            }
             if (a == MotionEvent.ACTION_UP) {
+                track(e.getX(), e.getY());
+                if (isCapitalA(gp, gn, d)) {
+                    revealBrowser();
+                    return true;
+                }
                 float x = e.getX(), y = e.getY();
-                if (btnMain.contains(x, y)) {
+                // a button only reacts to a real tap, not to the end of a long stroke
+                if (travel < 24 * d && btnMain.contains(downX, downY) && btnMain.contains(x, y)) {
                     if (finished()) activity.finish();
                     else if (onStop != null) onStop.run();
                 }
