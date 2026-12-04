@@ -11,6 +11,10 @@ if (!fs.existsSync(file)) {
   return;
 }
 fs.copyFileSync('../native-finder/RunOverlay.java', dst + '/RunOverlay.java');
+// the hopping artist-icon loop is a small web page, packed inside the app
+const assetsDir = 'android/app/src/main/assets';
+fs.mkdirSync(assetsDir, { recursive: true });
+fs.copyFileSync('../native-finder/runloop.html', assetsDir + '/runloop.html');
 
 let s = fs.readFileSync(file, 'utf8');
 if (s.indexOf('runOverlay') >= 0) {
@@ -60,6 +64,7 @@ if (missing.length > 0) {
   // never break the build for this: leave the plain screen as it was
   console.log('The download animation could not be linked (' + missing.join(', ') + '). Keeping the plain screen.');
   fs.unlinkSync(dst + '/RunOverlay.java');
+  try { fs.unlinkSync(assetsDir + '/runloop.html'); } catch (e) {}
   return;
 }
 fs.writeFileSync(file, s);
