@@ -1,6 +1,12 @@
 package com.musicplus.audioedit;
 
+import android.app.Activity;
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Matrix;
 import android.media.AudioAttributes;
 import android.media.AudioFormat;
 import android.media.AudioTrack;
@@ -9,7 +15,10 @@ import android.media.MediaCodecInfo;
 import android.media.MediaExtractor;
 import android.media.MediaFormat;
 import android.media.MediaMuxer;
+import android.media.ExifInterface;
 import android.net.Uri;
+import android.os.Build;
+import android.view.HapticFeedbackConstants;
 
 import com.facebook.react.bridge.Arguments;
 import com.facebook.react.bridge.Promise;
@@ -24,6 +33,8 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.BufferedOutputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.nio.ByteBuffer;
@@ -297,12 +308,13 @@ public class MultiEditorModule extends ReactContextBaseJavaModule {
     private static String keyOf(JSONObject o, int sid) {
         return sid + "|" + o.optDouble("in", 0) + "|" + o.optDouble("out", 0) + "|" + o.optBoolean("rev", false) + "|"
                 + o.optDouble("speed", 1) + "|" + o.optBoolean("keep", true) + "|" + o.optDouble("pitch", 0) + "|"
-                + o.optDouble("bass", 0) + "|" + o.optDouble("treble", 0);
+                + o.optDouble("bass", 0) + "|" + o.optDouble("treble", 0) + "|" + o.optBoolean("eight", false) + "|"
+                + o.optDouble("e8speed", 0.5) + "|" + o.optDouble("e8int", 0.85) + "|" + o.optDouble("e8room", 0.65) + "|" + o.optDouble("e8rev", 0.6);
     }
 
     /**
      * Applies the whole project: { clips: [{ id, sid, layer, start, in, out, vol, speed, keep, pitch, bass, treble, pan,
-     * fadeIn, fadeOut, rev }], layers: [{ mute, solo, vol }] }. Times are seconds. Resolves { duration }.
+     * fadeIn, fadeOut, rev, eight, e8speed, e8int, e8room, e8rev }], layers: [{ mute, solo, vol }] }. Times are seconds. Resolves { duration }.
      */
     @ReactMethod
     public void setProject(final String json, final Promise promise) {
@@ -339,9 +351,10 @@ public class MultiEditorModule extends ReactContextBaseJavaModule {
                         double bass = o.optDouble("bass", 0);
                         double treble = o.optDouble("treble", 0);
                         boolean rev = o.optBoolean("rev", false);
+                        boolean eight = o.optBoolean("eight", false);
 
                         MultiMix.Clip c = new MultiMix.Clip();
-                        if (MultiMix.needsProcessing(rev, speed, keep, pitch, bass, treble)) {
+                        if (MultiMix.needsProcessing(rev, speed, keep, pitch, bass, treble, eight)) {
                             String key = keyOf(o, sid);
                             used.add(key);
                             short[] d;
@@ -349,7 +362,8 @@ public class MultiEditorModule extends ReactContextBaseJavaModule {
                                 d = cache.get(key);
                             }
                             if (d == null) {
-                                d = MultiMix.process(s.pcm, s.frames, inF, outF, rev, speed, keep, pitch, bass, treble);
+                                d = MultiMix.process(s.pcm, s.frames, inF, outF, rev, speed, keep, pitch, bass, treble,
+                                        eight, o.optDouble("e8speed", 0.5), o.optDouble("e8int", 0.85), o.optDouble("e8room", 0.65), o.optDouble("e8rev", 0.6));
                                 synchronized (lock) {
                                     cache.put(key, d);
                                 }
@@ -570,7 +584,7 @@ public class MultiEditorModule extends ReactContextBaseJavaModule {
     }
 
     @ReactMethod
-    public void exportWav(final String name, final Promise promise) {
+    public void exportWav(final String name, final String metaJson, final String coverPath, final Promise promise) {
         pool.execute(new Runnable() {
             public void run() {
                 try {
@@ -625,7 +639,7 @@ public class MultiEditorModule extends ReactContextBaseJavaModule {
                     } finally {
                         out.close();
                     }
-                    promise.resolve(f.getAbsolutePath());
+                    promise.resolve(finish(f, false, metaJson, coverPath));
                 } catch (OutOfMemoryError e) {
                     promise.reject("E_MEMORY", "Not enough memory to save this.");
                 } catch (Exception e) {
@@ -638,7 +652,7 @@ public class MultiEditorModule extends ReactContextBaseJavaModule {
     }
 
     @ReactMethod
-    public void exportM4a(final String name, final Promise promise) {
+    public void exportM4a(final String name, final String metaJson, final String coverPath, final Promise promise) {
         pool.execute(new Runnable() {
             public void run() {
                 MediaCodec enc = null;
@@ -719,7 +733,6 @@ public class MultiEditorModule extends ReactContextBaseJavaModule {
                         muxStarted = false;
                     }
                     ok = true;
-                    promise.resolve(f.getAbsolutePath());
                 } catch (OutOfMemoryError e) {
                     promise.reject("E_MEMORY", "Not enough memory to save this.");
                 } catch (Exception e) {
@@ -743,16 +756,236 @@ public class MultiEditorModule extends ReactContextBaseJavaModule {
                     }
                     if (!ok && f != null) f.delete();
                 }
+                // the encoder and muxer are closed now: write the song details and the cover into the finished file
+                if (ok) promise.resolve(finish(f, true, metaJson, coverPath));
             }
         });
+    }
+
+
+    // ---------------------------------------------------------------- song details and cover art
+
+    private static String optStr(JSONObject o, String k) {
+        String v = o.optString(k, "");
+        return v == null ? "" : v;
+    }
+
+    private Tagger.Meta readMeta(String metaJson, String coverPath) throws Exception {
+        Tagger.Meta m = new Tagger.Meta();
+        if (metaJson != null && metaJson.length() > 1) {
+            JSONObject o = new JSONObject(metaJson);
+            m.title = optStr(o, "title");
+            m.artist = optStr(o, "artist");
+            m.album = optStr(o, "album");
+            m.albumArtist = optStr(o, "albumArtist");
+            m.genre = optStr(o, "genre");
+            m.year = optStr(o, "year");
+            m.track = optStr(o, "track");
+            m.composer = optStr(o, "composer");
+            m.comment = optStr(o, "comment");
+        }
+        if (coverPath != null && coverPath.length() > 0) {
+            File cf = new File(coverPath);
+            if (cf.exists() && cf.length() > 0 && cf.length() < 40L * 1024 * 1024) {
+                byte[] b = new byte[(int) cf.length()];
+                java.io.FileInputStream in = new java.io.FileInputStream(cf);
+                try {
+                    int off = 0;
+                    while (off < b.length) {
+                        int n = in.read(b, off, b.length - off);
+                        if (n < 0) break;
+                        off += n;
+                    }
+                } finally {
+                    in.close();
+                }
+                m.cover = b;
+            }
+        }
+        return m;
+    }
+
+    // Tags the finished file. A tagging problem never loses the song: it is still saved, just without the details.
+    private WritableMap finish(File f, boolean m4a, String metaJson, String coverPath) {
+        boolean tagged = false;
+        String err = null;
+        try {
+            Tagger.Meta meta = readMeta(metaJson, coverPath);
+            if (!meta.isEmpty()) {
+                if (m4a) Tagger.tagM4a(f, meta);
+                else Tagger.tagWav(f, meta);
+                tagged = true;
+            }
+        } catch (Throwable e) {
+            err = e.getMessage() == null ? "unknown problem" : e.getMessage();
+        }
+        WritableMap m = Arguments.createMap();
+        m.putString("path", f.getAbsolutePath());
+        m.putDouble("bytes", (double) f.length());
+        m.putBoolean("tagged", tagged);
+        if (err != null) m.putString("tagError", err);
+        return m;
+    }
+
+    private byte[] readAll(String uriText, long limit) throws Exception {
+        Uri u = uriText.indexOf("://") > 0 ? Uri.parse(uriText) : Uri.fromFile(new File(uriText));
+        InputStream in = getReactApplicationContext().getContentResolver().openInputStream(u);
+        if (in == null) throw new Exception("Could not open that picture.");
+        try {
+            ByteArrayOutputStream out = new ByteArrayOutputStream(1 << 16);
+            byte[] buf = new byte[1 << 16];
+            long total = 0;
+            int n;
+            while ((n = in.read(buf)) >= 0) {
+                total += n;
+                if (total > limit) throw new Exception("That picture is too big (over " + (limit / 1048576) + " MB).");
+                out.write(buf, 0, n);
+            }
+            return out.toByteArray();
+        } finally {
+            in.close();
+        }
+    }
+
+    private static void writeFile(File f, byte[] data) throws Exception {
+        java.io.FileOutputStream o = new java.io.FileOutputStream(f);
+        try {
+            o.write(data);
+        } finally {
+            o.close();
+        }
+    }
+
+    /**
+     * Gets a picture ready to go inside the song. Makes two versions and resolves
+     * { fullPath, fullBytes, smallPath, smallBytes, width, height }:
+     *  - full: the picture exactly as it is (a JPEG or PNG is used untouched; any other kind becomes a lossless PNG)
+     *  - small: a JPEG, longest side at most 1000 px, quality 85 (about what music stores use; far smaller)
+     */
+    @ReactMethod
+    public void prepareCover(final String uri, final Promise promise) {
+        pool.execute(new Runnable() {
+            public void run() {
+                try {
+                    byte[] orig = readAll(uri, 30L * 1024 * 1024);
+                    BitmapFactory.Options bo = new BitmapFactory.Options();
+                    bo.inJustDecodeBounds = true;
+                    BitmapFactory.decodeByteArray(orig, 0, orig.length, bo);
+                    int w = bo.outWidth, h = bo.outHeight;
+                    if (w <= 0 || h <= 0) {
+                        promise.reject("E_COVER", "That does not look like a picture.");
+                        return;
+                    }
+
+                    // the picture, rotated the way the phone says it should be shown
+                    int sample = 1;
+                    while (Math.max(w, h) / (sample * 2) >= 1000) sample *= 2;
+                    BitmapFactory.Options so = new BitmapFactory.Options();
+                    so.inSampleSize = sample;
+                    Bitmap bm = BitmapFactory.decodeByteArray(orig, 0, orig.length, so);
+                    if (bm == null) {
+                        promise.reject("E_COVER", "That does not look like a picture.");
+                        return;
+                    }
+                    if (Tagger.isJpeg(orig) && Build.VERSION.SDK_INT >= 24) {
+                        try {
+                            ExifInterface ex = new ExifInterface(new java.io.ByteArrayInputStream(orig));
+                            int o = ex.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
+                            int deg = o == ExifInterface.ORIENTATION_ROTATE_90 ? 90 : o == ExifInterface.ORIENTATION_ROTATE_180 ? 180 : o == ExifInterface.ORIENTATION_ROTATE_270 ? 270 : 0;
+                            if (deg != 0) {
+                                Matrix mx = new Matrix();
+                                mx.postRotate(deg);
+                                bm = Bitmap.createBitmap(bm, 0, 0, bm.getWidth(), bm.getHeight(), mx, true);
+                            }
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                    int bw = bm.getWidth(), bh = bm.getHeight();
+                    int edge = Math.max(bw, bh);
+                    if (edge > 1000) {
+                        float k = 1000f / edge;
+                        bm = Bitmap.createScaledBitmap(bm, Math.max(1, Math.round(bw * k)), Math.max(1, Math.round(bh * k)), true);
+                    }
+                    Bitmap flat = Bitmap.createBitmap(bm.getWidth(), bm.getHeight(), Bitmap.Config.ARGB_8888);
+                    Canvas cv = new Canvas(flat);
+                    cv.drawColor(Color.WHITE); // a see-through PNG would turn black as a JPEG
+                    cv.drawBitmap(bm, 0, 0, null);
+                    ByteArrayOutputStream jo = new ByteArrayOutputStream();
+                    flat.compress(Bitmap.CompressFormat.JPEG, 85, jo);
+                    byte[] small = jo.toByteArray();
+                    // a small JPEG that is already light stays exactly as it was
+                    if (Tagger.isJpeg(orig) && Math.max(w, h) <= 1000 && orig.length <= small.length) small = orig;
+
+                    byte[] full = orig;
+                    boolean fullPng = Tagger.isPng(orig);
+                    if (!Tagger.isJpeg(orig) && !fullPng) {
+                        Bitmap all = BitmapFactory.decodeByteArray(orig, 0, orig.length);
+                        ByteArrayOutputStream po = new ByteArrayOutputStream();
+                        all.compress(Bitmap.CompressFormat.PNG, 100, po);
+                        full = po.toByteArray();
+                        fullPng = true;
+                    }
+
+                    File dir = exportDir();
+                    File[] olds = dir.listFiles();
+                    if (olds != null) {
+                        for (File x : olds) {
+                            if (x.getName().startsWith("cover_")) x.delete();
+                        }
+                    }
+                    long stamp = System.currentTimeMillis(); // a new name every time, so the preview never shows an old picture
+                    File ff = new File(dir, "cover_full_" + stamp + (fullPng ? ".png" : ".jpg"));
+                    File fs = new File(dir, "cover_small_" + stamp + ".jpg");
+                    writeFile(ff, full);
+                    writeFile(fs, small);
+
+                    WritableMap m = Arguments.createMap();
+                    m.putString("fullPath", ff.getAbsolutePath());
+                    m.putDouble("fullBytes", (double) full.length);
+                    m.putString("smallPath", fs.getAbsolutePath());
+                    m.putDouble("smallBytes", (double) small.length);
+                    m.putInt("width", w);
+                    m.putInt("height", h);
+                    promise.resolve(m);
+                } catch (OutOfMemoryError e) {
+                    promise.reject("E_COVER", "That picture is too big for this phone. Try a smaller one.");
+                } catch (Exception e) {
+                    promise.reject("E_COVER", e.getMessage() == null ? "Could not read that picture." : e.getMessage());
+                } catch (Throwable e) {
+                    promise.reject("E_COVER", "Could not read that picture.");
+                }
+            }
+        });
+    }
+
+    // A small tick you can feel (used when a strip snaps into place). Uses the phone's own touch feedback, so it needs no permission.
+    @ReactMethod
+    public void haptic(final String kind) {
+        try {
+            final Activity a = getCurrentActivity();
+            if (a == null) return;
+            final int c = "pick".equals(kind) ? HapticFeedbackConstants.LONG_PRESS : HapticFeedbackConstants.CLOCK_TICK;
+            a.runOnUiThread(new Runnable() {
+                public void run() {
+                    try {
+                        a.getWindow().getDecorView().performHapticFeedback(c);
+                    } catch (Exception ignored) {
+                    }
+                }
+            });
+        } catch (Exception ignored) {
+        }
     }
 
     @ReactMethod
     public void clearExports(Promise promise) {
         try {
+            // only the finished songs: the prepared cover pictures stay (the export screen still shows and uses them)
             File[] list = exportDir().listFiles();
             if (list != null) {
-                for (File x : list) x.delete();
+                for (File x : list) {
+                    if (!x.getName().startsWith("cover_")) x.delete();
+                }
             }
         } catch (Exception ignored) {
         }
@@ -769,6 +1002,13 @@ public class MultiEditorModule extends ReactContextBaseJavaModule {
             sourceByUri.clear();
             cache.clear();
             sourceBytes = 0;
+        }
+        try { // closing the editor: the cover pictures can go too
+            File[] list = exportDir().listFiles();
+            if (list != null) {
+                for (File x : list) x.delete();
+            }
+        } catch (Exception ignored) {
         }
         promise.resolve(true);
     }
