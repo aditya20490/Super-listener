@@ -1,0 +1,880 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>11-Artist Detailed Music Loader</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      background-color: transparent;
+    }
+
+    .loader-stage {
+      width: 180px;
+      height: 180px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    .icon-actor {
+      width: 120px;
+      height: 120px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      /* Rotate directly around the center point */
+      transform-origin: center center;
+      will-change: transform;
+    }
+
+    .icon-actor svg {
+      width: 100%;
+      height: 100%;
+      display: none;
+      overflow: visible;
+      filter: drop-shadow(0 6px 10px rgba(15, 23, 42, 0.12));
+    }
+
+    .icon-actor svg.active {
+      display: block;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="loader-stage">
+    <div class="icon-actor" id="actor">
+
+      <!-- 1. THE WEEKND (Rebuilt: Clear Neck Separation, Trimmed Beard & Dense Coiled Afro) -->
+      <svg class="active" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <radialGradient id="wk-afro" cx="38%" cy="22%" r="72%">
+            <stop offset="0%" stop-color="#3F384A"/>
+            <stop offset="48%" stop-color="#1C1824"/>
+            <stop offset="100%" stop-color="#0B0910"/>
+          </radialGradient>
+          <radialGradient id="wk-skin" cx="42%" cy="32%" r="68%">
+            <stop offset="0%" stop-color="#BE815A"/>
+            <stop offset="58%" stop-color="#915736"/>
+            <stop offset="100%" stop-color="#693B21"/>
+          </radialGradient>
+          <linearGradient id="wk-neck" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#6E3D22"/>
+            <stop offset="45%" stop-color="#915837"/>
+            <stop offset="100%" stop-color="#7D492C"/>
+          </linearGradient>
+          <linearGradient id="wk-suit" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#F42B3D"/>
+            <stop offset="55%" stop-color="#D9162B"/>
+            <stop offset="100%" stop-color="#8C0D1B"/>
+          </linearGradient>
+          <linearGradient id="wk-lens" x1="10%" y1="0%" x2="90%" y2="100%">
+            <stop offset="0%" stop-color="#FB7185" stop-opacity="0.62"/>
+            <stop offset="50%" stop-color="#B91C1C" stop-opacity="0.72"/>
+            <stop offset="100%" stop-color="#450A0A" stop-opacity="0.82"/>
+          </linearGradient>
+          <linearGradient id="wk-gold" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#FEF08A"/>
+            <stop offset="50%" stop-color="#F59E0B"/>
+            <stop offset="100%" stop-color="#B45309"/>
+          </linearGradient>
+          <linearGradient id="wk-beard" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#2B1A14" stop-opacity="0.55"/>
+            <stop offset="100%" stop-color="#191216" stop-opacity="0.92"/>
+          </linearGradient>
+        </defs>
+
+        <!-- Crimson After Hours Blazer Shoulders -->
+        <path d="M48 186 C58 166 76 162 86 164 L100 185 L114 164 C124 162 142 166 152 186 C134 195 66 195 48 186 Z" fill="url(#wk-suit)"/>
+        <!-- Sharp Blazer Lapels -->
+        <path d="M84 163 L72 174 L82 178 L78 189 L100 191 L87 165 Z" fill="#A61020"/>
+        <path d="M116 163 L128 174 L118 178 L122 189 L100 191 L113 165 Z" fill="#A61020"/>
+        <!-- Distinctly Separated Charcoal Dress Shirt & Tie Lower Down -->
+        <polygon points="86,164 100,190 114,164" fill="#23252E"/>
+        <path d="M84 160 L96 173 L100 169 L104 173 L116 160" fill="none" stroke="#3F4454" stroke-width="2.2" stroke-linejoin="round"/>
+        <polygon points="96,170 104,170 102,190 98,190" fill="#0F1014"/>
+
+        <!-- Clearly Visible Warm Brown Neck (Cleanly Separates Jaw/Beard from Shirt) -->
+        <path d="M84 138 H116 V165 C112 172 88 172 84 165 Z" fill="url(#wk-neck)"/>
+        <!-- Soft Cast Shadow Directly Under Chin -->
+        <path d="M84 142 Q100 153 116 142 V149 Q100 158 84 149 Z" fill="#4D2712" opacity="0.45"/>
+
+        <!-- Full, Tall, Dense Sculpted After Hours Afro -->
+        <path d="M56 108
+                 C47 106 40 99 40 90
+                 C31 84 28 73 32 63
+                 C25 54 27 40 36 33
+                 C37 21 47 12 59 12
+                 C66 4 79 1 90 5
+                 C97 0 109 0 116 5
+                 C128 2 140 7 146 16
+                 C158 17 167 28 165 40
+                 C173 49 173 63 166 71
+                 C169 81 164 92 156 97
+                 C156 104 150 108 143 108
+                 Z"
+              fill="url(#wk-afro)"/>
+
+        <!-- Subtle Coiled Afro Texture Arcs & Upper Rim Sheen -->
+        <g fill="none" stroke="#5A516E" stroke-linecap="round" opacity="0.34">
+          <path d="M48 34 C54 26 64 23 72 26" stroke-width="3.2"/>
+          <path d="M76 14 C88 9 102 9 116 14" stroke-width="3.5"/>
+          <path d="M124 18 C135 18 144 23 150 31" stroke-width="2.8"/>
+          <path d="M41 54 C45 46 52 42 60 42" stroke-width="2.6"/>
+          <path d="M64 38 C74 33 86 32 96 36" stroke-width="2.4"/>
+          <path d="M106 31 C116 28 126 31 134 37" stroke-width="2.2"/>
+          <path d="M148 48 C156 51 160 58 160 66" stroke-width="2.4"/>
+          <path d="M74 48 C86 44 100 44 112 48" stroke-width="2.2"/>
+        </g>
+
+        <!-- Ears -->
+        <path d="M58 89 C50 89 50 107 59 111 Z" fill="#885031"/>
+        <path d="M55 95 C53 99 54 103 57 105" fill="none" stroke="#572E17" stroke-width="2" stroke-linecap="round"/>
+        <path d="M142 89 C150 89 150 107 141 111 Z" fill="#885031"/>
+        <path d="M145 95 C147 99 146 103 143 105" fill="none" stroke="#572E17" stroke-width="2" stroke-linecap="round"/>
+
+        <!-- Sculpted Weeknd Face (Raised Cleanly Above Neck) -->
+        <path d="M58 74 C58 58 74 53 100 53 C126 53 142 58 142 74 L140 110 C138 133 122 149 100 149 C78 149 62 133 60 110 Z" fill="url(#wk-skin)"/>
+
+        <!-- Crisp Afro Hairline & Short Temple Fade -->
+        <path d="M57 86 C57 64 69 55 100 55 C131 55 143 64 143 86 C138 70 128 63 100 63 C72 63 62 70 57 86 Z" fill="url(#wk-afro)"/>
+        <path d="M58 82 L63 96 L59 102 Z" fill="#1B1622" opacity="0.65"/>
+        <path d="M142 82 L137 96 L141 102 Z" fill="#1B1622" opacity="0.65"/>
+
+        <!-- Close-Cropped Neat Jawline Beard (Soft & Sculpted, Clearly Bounded on Chin) -->
+        <path d="M62 114 C65 135 80 149 100 149 C120 149 135 135 138 114 C133 128 122 139 100 139 C78 139 67 128 62 114 Z" fill="url(#wk-beard)"/>
+        <!-- Subtle Warm Rim Highlight Along Lower Chin Edge So It Pops Off the Neck -->
+        <path d="M78 144 Q100 151 122 144" fill="none" stroke="#8C5332" stroke-width="1.6" stroke-linecap="round" opacity="0.55"/>
+
+        <!-- Subtle Forehead & Cheekbone Contours -->
+        <path d="M78 70 Q100 66 122 70" fill="none" stroke="#CF946E" stroke-width="2.4" stroke-linecap="round" opacity="0.35"/>
+        <path d="M65 108 Q73 116 80 118" fill="none" stroke="#6E3B20" stroke-width="2.4" stroke-linecap="round" opacity="0.4"/>
+        <path d="M135 108 Q127 116 120 118" fill="none" stroke="#6E3B20" stroke-width="2.4" stroke-linecap="round" opacity="0.4"/>
+
+        <!-- Defined Brows & Intense Dark Eyes (Visible Behind Translucent Shades) -->
+        <path d="M67 76 Q79 71 92 76" fill="none" stroke="#16121C" stroke-width="3.8" stroke-linecap="round"/>
+        <path d="M133 76 Q121 71 108 76" fill="none" stroke="#16121C" stroke-width="3.8" stroke-linecap="round"/>
+        <g opacity="0.88">
+          <path d="M70 88 Q80 83 90 88 Q80 93 70 88 Z" fill="#F1E5DC"/>
+          <circle cx="80" cy="88" r="3.8" fill="#1A110C"/>
+          <circle cx="81.3" cy="86.8" r="1.2" fill="#FFFFFF"/>
+          <path d="M110 88 Q120 83 130 88 Q120 93 110 88 Z" fill="#F1E5DC"/>
+          <circle cx="120" cy="88" r="3.8" fill="#1A110C"/>
+          <circle cx="121.3" cy="86.8" r="1.2" fill="#FFFFFF"/>
+        </g>
+
+        <!-- Iconic Gold Double-Bridge Retro Navigator Shades -->
+        <path d="M62 83 C62 78 94 78 96 84 L94 98 C92 105 68 106 64 98 Z" fill="url(#wk-lens)" stroke="url(#wk-gold)" stroke-width="2.4"/>
+        <path d="M138 83 C138 78 106 78 104 84 L106 98 C108 105 132 106 136 98 Z" fill="url(#wk-lens)" stroke="url(#wk-gold)" stroke-width="2.4"/>
+        <line x1="92" y1="80.5" x2="108" y2="80.5" stroke="url(#wk-gold)" stroke-width="2"/>
+        <line x1="95" y1="85.5" x2="105" y2="85.5" stroke="url(#wk-gold)" stroke-width="2.2"/>
+        <path d="M68 84 L80 82 M69 91 L76 89" stroke="#FFE4E6" stroke-width="2" stroke-linecap="round" opacity="0.72"/>
+        <path d="M112 84 L124 82 M113 91 L120 89" stroke="#FFE4E6" stroke-width="2" stroke-linecap="round" opacity="0.72"/>
+
+        <!-- Sculpted Nose & Iconic After Hours Nose Bandage -->
+        <path d="M98 94 L95 107 Q100 113 105 107 L102 94" fill="#764226" opacity="0.38"/>
+        <path d="M91 109 Q100 115 109 109" fill="none" stroke="#4D2612" stroke-width="2.5" stroke-linecap="round"/>
+        <g transform="rotate(-3 100 103)">
+          <rect x="85" y="98.5" width="30" height="9" rx="4" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+          <rect x="94" y="99.2" width="12" height="7.6" rx="1.5" fill="#E2E8F0"/>
+          <circle cx="89" cy="103" r="0.8" fill="#94A3B8"/>
+          <circle cx="111" cy="103" r="0.8" fill="#94A3B8"/>
+        </g>
+        <!-- Subtle After Hours Cheek Cut -->
+        <path d="M120 109 L128 113" stroke="#991B1B" stroke-width="2" stroke-linecap="round" opacity="0.85"/>
+        <circle cx="107" cy="112" r="1.3" fill="#991B1B" opacity="0.7"/>
+
+        <!-- Crisp Signature Mustache, Full Lips & Neat Soul Patch -->
+        <path d="M79 124 C84 117 94 116 100 119 C106 116 116 117 121 124 C120 127 113 125 100 124 C87 125 80 127 79 124 Z" fill="#1A141C"/>
+        <path d="M88 127 Q94 125 100 127 Q106 125 112 127 Q100 135 88 127 Z" fill="#733D2B"/>
+        <path d="M87 128.5 Q100 130.5 113 128.5" fill="none" stroke="#421E12" stroke-width="1.7" stroke-linecap="round"/>
+        <path d="M95 132 H105" stroke="#B3745B" stroke-width="1.3" stroke-linecap="round" opacity="0.6"/>
+        <path d="M96 135 H104 L100 140 Z" fill="#1A141C"/>
+      </svg>
+
+      <!-- 2. EMINEM (Slim Shady) -->
+      <svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <radialGradient id="em-skin" cx="42%" cy="30%" r="70%">
+            <stop offset="0%" stop-color="#FFE6D1"/>
+            <stop offset="60%" stop-color="#F0C19C"/>
+            <stop offset="100%" stop-color="#CC936E"/>
+          </radialGradient>
+          <linearGradient id="em-hair" x1="20%" y1="0%" x2="80%" y2="100%">
+            <stop offset="0%" stop-color="#FEFCE8"/>
+            <stop offset="45%" stop-color="#FDE047"/>
+            <stop offset="100%" stop-color="#CA9A1E"/>
+          </linearGradient>
+        </defs>
+        <path d="M82 154 H118 V178 C118 184 82 184 82 178 Z" fill="#D59E7A"/>
+        <path d="M58 180 C66 164 80 162 86 166 L100 178 L114 166 C120 162 134 164 142 180 C130 190 70 190 58 180 Z" fill="#475569"/>
+        <path d="M80 165 Q100 183 120 165" fill="none" stroke="#E2E8F0" stroke-width="3.5" stroke-linecap="round"/>
+        <path d="M54 94 C45 94 44 116 55 120 Z" fill="#E6B28B"/>
+        <path d="M51 101 C49 106 50 111 53 113" fill="none" stroke="#B8815E" stroke-width="2" stroke-linecap="round"/>
+        <circle cx="51" cy="117" r="3.2" fill="#F8FAFC" stroke="#94A3B8" stroke-width="1.2"/>
+        <path d="M146 94 C155 94 156 116 145 120 Z" fill="#E6B28B"/>
+        <path d="M149 101 C151 106 150 111 147 113" fill="none" stroke="#B8815E" stroke-width="2" stroke-linecap="round"/>
+        <path d="M55 72 C55 38 72 28 100 28 C128 28 145 38 145 72 L143 112 L134 139 C127 152 114 162 100 162 C86 162 73 152 66 139 L57 112 Z" fill="url(#em-skin)"/>
+        <path d="M54 84 C52 40 68 23 100 23 C132 23 148 40 146 84 C142 66 134 57 100 57 C66 57 58 66 54 84 Z" fill="url(#em-hair)"/>
+        <path d="M72 32 Q100 25 128 32" fill="none" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round" opacity="0.7"/>
+        <path d="M94 74 V82 M106 74 V82" stroke="#C58B65" stroke-width="2" stroke-linecap="round" opacity="0.7"/>
+        <path d="M64 118 L74 132" stroke="#D19874" stroke-width="2.5" stroke-linecap="round" opacity="0.5"/>
+        <path d="M136 118 L126 132" stroke="#D19874" stroke-width="2.5" stroke-linecap="round" opacity="0.5"/>
+        <path d="M64 84 L92 92" stroke="#926020" stroke-width="5.2" stroke-linecap="round"/>
+        <path d="M136 84 L108 92" stroke="#926020" stroke-width="5.2" stroke-linecap="round"/>
+        <path d="M67 99 Q79 92 90 99 Q79 106 67 99 Z" fill="#FFFFFF"/>
+        <circle cx="79" cy="99" r="5" fill="#2563EB"/>
+        <circle cx="79" cy="99" r="2.6" fill="#0F172A"/>
+        <circle cx="80.8" cy="97.3" r="1.4" fill="#FFFFFF"/>
+        <path d="M66 96 L91 98" stroke="#3B2314" stroke-width="2.8" stroke-linecap="round"/>
+        <path d="M110 99 Q121 92 133 99 Q121 106 110 99 Z" fill="#FFFFFF"/>
+        <circle cx="121" cy="99" r="5" fill="#2563EB"/>
+        <circle cx="121" cy="99" r="2.6" fill="#0F172A"/>
+        <circle cx="122.8" cy="97.3" r="1.4" fill="#FFFFFF"/>
+        <path d="M134 96 L109 98" stroke="#3B2314" stroke-width="2.8" stroke-linecap="round"/>
+        <path d="M100 94 V117" stroke="#E0AC88" stroke-width="2.5" stroke-linecap="round"/>
+        <path d="M92 119 Q100 124 108 119" fill="none" stroke="#B57B57" stroke-width="2.6" stroke-linecap="round"/>
+        <path d="M82 138 Q100 133 118 139" fill="none" stroke="#96563D" stroke-width="3.6" stroke-linecap="round"/>
+        <path d="M92 145 Q100 147 108 145" fill="none" stroke="#C58B65" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+
+      <!-- 3. TRAVIS SCOTT -->
+      <svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <radialGradient id="ts-skin" cx="40%" cy="32%" r="70%">
+            <stop offset="0%" stop-color="#965B3C"/>
+            <stop offset="60%" stop-color="#6A3A21"/>
+            <stop offset="100%" stop-color="#452211"/>
+          </radialGradient>
+          <linearGradient id="ts-braid" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#3E394F"/>
+            <stop offset="50%" stop-color="#1C1924"/>
+            <stop offset="100%" stop-color="#0B0910"/>
+          </linearGradient>
+        </defs>
+        <path d="M84 152 H116 V178 C116 184 84 184 84 178 Z" fill="#542C17"/>
+        <path d="M68 176 Q100 192 132 176" fill="none" stroke="#CBD5E1" stroke-width="6.5" stroke-linecap="round"/>
+        <path d="M72 178 Q100 192 128 178" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-dasharray="4 5" stroke-linecap="round"/>
+        <g fill="url(#ts-braid)">
+          <rect x="28" y="64" width="18" height="92" rx="9" transform="rotate(10 37 110)"/>
+          <rect x="40" y="70" width="17" height="90" rx="8.5" transform="rotate(5 48 115)"/>
+          <rect x="154" y="64" width="18" height="92" rx="9" transform="rotate(-10 163 110)"/>
+          <rect x="143" y="70" width="17" height="90" rx="8.5" transform="rotate(-5 152 115)"/>
+        </g>
+        <path d="M58 66 C58 46 76 40 100 40 C124 40 142 46 142 66 L140 116 C138 140 122 162 100 162 C78 162 62 140 60 116 Z" fill="url(#ts-skin)"/>
+        <path d="M44 80 C44 36 68 20 100 20 C132 20 156 36 156 80 Z" fill="url(#ts-braid)"/>
+        <g fill="url(#ts-braid)" stroke="#383247" stroke-width="1.2">
+          <rect x="38" y="42" width="17" height="72" rx="8.5" transform="rotate(15 46 78)"/>
+          <rect x="54" y="30" width="17" height="58" rx="8.5" transform="rotate(20 62 59)"/>
+          <rect x="74" y="24" width="17" height="48" rx="8.5" transform="rotate(12 82 48)"/>
+          <rect x="94" y="22" width="17" height="46" rx="8.5" transform="rotate(-8 102 45)"/>
+          <rect x="114" y="26" width="17" height="54" rx="8.5" transform="rotate(-18 122 53)"/>
+          <rect x="134" y="38" width="17" height="72" rx="8.5" transform="rotate(-16 142 74)"/>
+        </g>
+        <path d="M46 65 L54 67 M43 82 L51 84 M154 65 L146 67 M157 82 L149 84" stroke="#4D4661" stroke-width="2" stroke-linecap="round"/>
+        <rect x="147" y="96" width="13" height="6" rx="2" fill="#FBBF24" transform="rotate(-14 153 99)"/>
+        <path d="M67 89 Q79 84 91 88" fill="none" stroke="#15121C" stroke-width="4.2" stroke-linecap="round"/>
+        <path d="M133 89 Q121 84 109 88" fill="none" stroke="#15121C" stroke-width="4.2" stroke-linecap="round"/>
+        <path d="M69 101 Q79 95 90 101 Q79 107 69 101 Z" fill="#F8FAFC"/>
+        <circle cx="79.5" cy="101" r="4.5" fill="#1C1410"/>
+        <circle cx="81" cy="99.5" r="1.4" fill="#FFFFFF"/>
+        <path d="M68 98 H91" stroke="#452211" stroke-width="3.5" stroke-linecap="round"/>
+        <path d="M110 101 Q121 95 131 101 Q121 107 110 101 Z" fill="#F8FAFC"/>
+        <circle cx="120.5" cy="101" r="4.5" fill="#1C1410"/>
+        <circle cx="122" cy="99.5" r="1.4" fill="#FFFFFF"/>
+        <path d="M109 98 H132" stroke="#452211" stroke-width="3.5" stroke-linecap="round"/>
+        <path d="M90 118 Q100 124 110 118" fill="none" stroke="#3D1D0D" stroke-width="3" stroke-linecap="round"/>
+        <path d="M78 132 C84 126 94 127 100 129 C106 127 116 126 122 132" fill="none" stroke="#15121C" stroke-width="4.5" stroke-linecap="round"/>
+        <path d="M87 137 Q100 135 113 137 Q100 146 87 137 Z" fill="#592C1D"/>
+        <path d="M87 138 Q100 140 113 138" fill="none" stroke="#2F140A" stroke-width="1.8"/>
+        <path d="M88 153 C92 162 108 162 112 153 C106 156 94 156 88 153 Z" fill="#15121C"/>
+      </svg>
+
+      <!-- 4. SIA (Giant Black Satin Bow, Half-Black / Half-Blonde Blunt Bob & Red Lips) -->
+      <svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="sia-bow-l" x1="15%" y1="10%" x2="90%" y2="90%">
+            <stop offset="0%" stop-color="#3A3D47"/>
+            <stop offset="35%" stop-color="#1A1C22"/>
+            <stop offset="78%" stop-color="#0B0C10"/>
+            <stop offset="100%" stop-color="#22252E"/>
+          </linearGradient>
+          <linearGradient id="sia-bow-r" x1="85%" y1="10%" x2="10%" y2="90%">
+            <stop offset="0%" stop-color="#3A3D47"/>
+            <stop offset="35%" stop-color="#1A1C22"/>
+            <stop offset="78%" stop-color="#0B0C10"/>
+            <stop offset="100%" stop-color="#22252E"/>
+          </linearGradient>
+          <linearGradient id="sia-knot" x1="20%" y1="0%" x2="80%" y2="100%">
+            <stop offset="0%" stop-color="#454954"/>
+            <stop offset="48%" stop-color="#181A20"/>
+            <stop offset="100%" stop-color="#08090C"/>
+          </linearGradient>
+          <linearGradient id="sia-blk" x1="15%" y1="5%" x2="85%" y2="95%">
+            <stop offset="0%" stop-color="#333640"/>
+            <stop offset="38%" stop-color="#14161B"/>
+            <stop offset="100%" stop-color="#060709"/>
+          </linearGradient>
+          <linearGradient id="sia-bld" x1="10%" y1="0%" x2="90%" y2="100%">
+            <stop offset="0%" stop-color="#FFFDF5"/>
+            <stop offset="38%" stop-color="#F7E4B7"/>
+            <stop offset="78%" stop-color="#E5C88B"/>
+            <stop offset="100%" stop-color="#FFF9EB"/>
+          </linearGradient>
+          <radialGradient id="sia-skin" cx="45%" cy="35%" r="70%">
+            <stop offset="0%" stop-color="#FFEAD9"/>
+            <stop offset="65%" stop-color="#EBC0A3"/>
+            <stop offset="100%" stop-color="#C99474"/>
+          </radialGradient>
+          <linearGradient id="sia-blazer" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#23252D"/>
+            <stop offset="55%" stop-color="#121318"/>
+            <stop offset="100%" stop-color="#07080A"/>
+          </linearGradient>
+          <linearGradient id="sia-lip" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#F42B42"/>
+            <stop offset="60%" stop-color="#C8142C"/>
+            <stop offset="100%" stop-color="#8A0B1D"/>
+          </linearGradient>
+        </defs>
+
+        <!-- MASSIVE Oversized Black Satin Bow (Left & Right Dramatic Wings) -->
+        <g>
+          <!-- Left Satin Wing -->
+          <path d="M96 36
+                   C78 14 38 2 18 14
+                   C2 24 8 68 24 92
+                   C34 106 44 114 54 112
+                   C62 96 76 66 96 52 Z"
+                fill="url(#sia-bow-l)" stroke="#08090C" stroke-width="1.2"/>
+          <!-- Left Satin Pleats & Sheen -->
+          <path d="M84 40 C62 28 36 22 20 30" fill="none" stroke="#5B6170" stroke-width="3" stroke-linecap="round" opacity="0.45"/>
+          <path d="M82 44 C58 46 34 52 18 62" fill="none" stroke="#050608" stroke-width="3.2" stroke-linecap="round" opacity="0.7"/>
+          <path d="M78 49 C56 62 38 78 28 94" fill="none" stroke="#525866" stroke-width="2.6" stroke-linecap="round" opacity="0.4"/>
+
+          <!-- Right Satin Wing -->
+          <path d="M104 36
+                   C122 14 162 2 182 14
+                   C198 24 192 68 176 92
+                   C166 106 156 114 146 112
+                   C138 96 124 66 104 52 Z"
+                fill="url(#sia-bow-r)" stroke="#08090C" stroke-width="1.2"/>
+          <!-- Right Satin Pleats & Sheen -->
+          <path d="M116 40 C138 28 164 22 180 30" fill="none" stroke="#5B6170" stroke-width="3" stroke-linecap="round" opacity="0.45"/>
+          <path d="M118 44 C142 46 166 52 182 62" fill="none" stroke="#050608" stroke-width="3.2" stroke-linecap="round" opacity="0.7"/>
+          <path d="M122 49 C144 62 162 78 172 94" fill="none" stroke="#525866" stroke-width="2.6" stroke-linecap="round" opacity="0.4"/>
+
+          <!-- Plump Center Bow Knot -->
+          <path d="M87 28 C93 24 107 24 113 28 C117 36 116 48 112 54 C105 58 95 58 88 54 C84 48 83 36 87 28 Z" fill="url(#sia-knot)"/>
+          <path d="M91 34 Q100 30 109 34" fill="none" stroke="#646A78" stroke-width="2.2" stroke-linecap="round" opacity="0.5"/>
+        </g>
+
+        <!-- Neck & Iconic Deep-V Black Tailored Blazer -->
+        <path d="M82 144 H118 V186 H82 Z" fill="#DDA989"/>
+        <path d="M84 148 Q100 158 116 148 V156 Q100 165 84 156 Z" fill="#B58062" opacity="0.45"/>
+        <path d="M46 186 C56 162 76 158 86 160 L100 192 L114 160 C124 158 144 162 154 186 C136 195 64 195 46 186 Z" fill="url(#sia-blazer)"/>
+        <!-- Sharp Blazer Lapel Edges -->
+        <path d="M86 160 L74 176 L83 180 L79 191 L100 192 Z" fill="#1D2028"/>
+        <path d="M114 160 L126 176 L117 180 L121 191 L100 192 Z" fill="#1D2028"/>
+        <path d="M86 160 L100 192 L114 160" fill="none" stroke="#333845" stroke-width="1.4"/>
+
+        <!-- Lower Face (Only Mouth, Chin & Lower Cheeks Visible Under Wig) -->
+        <path d="M68 110 H132 L129 128 C126 144 114 155 100 155 C86 155 74 144 71 128 Z" fill="url(#sia-skin)"/>
+        <!-- Soft Shadow Cast by Heavy Blunt Fringe -->
+        <path d="M68 115 H132 V125 Q100 128 68 125 Z" fill="#8C5B42" opacity="0.22"/>
+
+        <!-- Iconic Glossy Ruby-Red Lipstick Smile -->
+        <path d="M84 126 Q92 121 100 124 Q108 121 116 126 Q100 140 84 126 Z" fill="url(#sia-lip)"/>
+        <!-- Tiny Crisp Peek of White Upper Teeth -->
+        <path d="M90 127.5 Q100 130.5 110 127.5 Q100 125.5 90 127.5 Z" fill="#FFFFFF"/>
+        <path d="M84 126.5 Q100 131.5 116 126.5" fill="none" stroke="#7A0A19" stroke-width="1.4" stroke-linecap="round"/>
+        <!-- Glossy Lower Lip Specular -->
+        <path d="M94 133.5 Q100 135 106 133.5" fill="none" stroke="#FECACA" stroke-width="1.8" stroke-linecap="round" opacity="0.8"/>
+        <!-- Chin Subtle Highlight -->
+        <path d="M94 147 Q100 150 106 147" fill="none" stroke="#FFF2E8" stroke-width="2" stroke-linecap="round" opacity="0.5"/>
+
+        <!-- Iconic Split Half-Black / Half-Platinum-Blonde Blunt Bob Wig -->
+        <!-- Left Half: Silky Jet-Black Side Bob & Blunt Fringe -->
+        <path d="M98 46
+                 C72 46 56 64 53 96
+                 L51 146
+                 C58 148 67 148 74 146
+                 L72 119
+                 L95 119 Z"
+              fill="url(#sia-blk)"/>
+        <!-- Right Half: Silky Platinum-Blonde Side Bob & Blunt Fringe -->
+        <path d="M98 46
+                 C126 46 144 64 147 96
+                 L149 146
+                 C142 148 133 148 126 146
+                 L128 121
+                 L94 119 Z"
+              fill="url(#sia-bld)"/>
+
+        <!-- Silky Curved Crown Highlights & Fine Vertical Hair Strand Texture -->
+        <path d="M63 72 Q78 64 93 66" fill="none" stroke="#646A78" stroke-width="3.2" stroke-linecap="round" opacity="0.5"/>
+        <path d="M104 66 Q122 64 137 74" fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" opacity="0.72"/>
+
+        <!-- Black Half Vertical Silky Strands -->
+        <g stroke="#2D303A" stroke-width="1.3" stroke-linecap="round" opacity="0.65">
+          <path d="M62 84 L60 144"/>
+          <path d="M70 76 L69 118"/>
+          <path d="M79 68 L77 118"/>
+          <path d="M88 60 L85 118"/>
+        </g>
+        <!-- Blonde Half Vertical Silky Strands -->
+        <g stroke="#C9A86A" stroke-width="1.3" stroke-linecap="round" opacity="0.6">
+          <path d="M102 58 L101 119"/>
+          <path d="M111 64 L111 119"/>
+          <path d="M120 70 L121 120"/>
+          <path d="M130 78 L131 144"/>
+          <path d="M139 86 L140 144"/>
+        </g>
+
+        <!-- Natural Wispy Micro-Ends Along the Blunt Horizontal Bang Cut -->
+        <path d="M72 119 L74 123 L77 119 M84 119 L86 122 L89 119" stroke="#090A0D" stroke-width="1.6" stroke-linecap="round"/>
+        <path d="M98 119 L100 123 L103 119 M112 119 L114 123 L117 120 M122 120 L124 123 L127 120" stroke="#F5E2B3" stroke-width="1.8" stroke-linecap="round"/>
+      </svg>
+
+      <!-- 5. BILLIE EILISH (Space Buns, Green/Black Hair & Neon Shield Shades) -->
+      <svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <radialGradient id="be-skin" cx="44%" cy="32%" r="70%">
+            <stop offset="0%" stop-color="#FFEFE6"/>
+            <stop offset="62%" stop-color="#F2CCBA"/>
+            <stop offset="100%" stop-color="#D4A38D"/>
+          </radialGradient>
+          <radialGradient id="be-bun" cx="35%" cy="30%" r="70%">
+            <stop offset="0%" stop-color="#3A3830"/>
+            <stop offset="55%" stop-color="#1A1B16"/>
+            <stop offset="100%" stop-color="#0B0C0A"/>
+          </radialGradient>
+          <linearGradient id="be-roots" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#C4FF24"/>
+            <stop offset="55%" stop-color="#6FE81C"/>
+            <stop offset="100%" stop-color="#1E7A1E"/>
+          </linearGradient>
+          <linearGradient id="be-visor" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#14532D"/>
+            <stop offset="38%" stop-color="#22C55E"/>
+            <stop offset="68%" stop-color="#3B0764"/>
+            <stop offset="100%" stop-color="#052E16"/>
+          </linearGradient>
+          <linearGradient id="be-shirt" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#84FF1F"/>
+            <stop offset="100%" stop-color="#4ADE14"/>
+          </linearGradient>
+        </defs>
+        <g>
+          <path d="M36 42 L26 24 M44 30 L40 16 M64 28 L72 18" stroke="#181915" stroke-width="2.2" stroke-linecap="round"/>
+          <path d="M164 42 L174 24 M156 30 L160 16 M136 28 L128 18" stroke="#181915" stroke-width="2.2" stroke-linecap="round"/>
+          <circle cx="52" cy="40" r="22" fill="url(#be-bun)"/>
+          <circle cx="44" cy="34" r="14" fill="url(#be-bun)"/>
+          <circle cx="148" cy="40" r="22" fill="url(#be-bun)"/>
+          <circle cx="156" cy="34" r="14" fill="url(#be-bun)"/>
+          <path d="M58 52 Q66 44 74 52" fill="none" stroke="#84FF1F" stroke-width="4" stroke-linecap="round" opacity="0.7"/>
+          <path d="M142 52 Q134 44 126 52" fill="none" stroke="#84FF1F" stroke-width="4" stroke-linecap="round" opacity="0.7"/>
+        </g>
+        <path d="M52 72 C46 104 48 136 60 156 H140 C152 136 154 104 148 72 Z" fill="#141612"/>
+        <path d="M44 182 C54 160 76 156 100 160 C124 156 146 160 156 182 C136 192 64 192 44 182 Z" fill="url(#be-shirt)"/>
+        <path d="M68 172 L76 168 L74 178 M126 170 L134 176 L124 178" fill="none" stroke="#0F172A" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" opacity="0.8"/>
+        <path d="M84 142 H116 V164 C116 170 84 170 84 164 Z" fill="#E3BCAA"/>
+        <path d="M74 158 Q100 174 126 158" fill="none" stroke="#111827" stroke-width="5" stroke-linecap="round"/>
+        <path d="M76 153 Q100 168 124 153" fill="none" stroke="#CBD5E1" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M76 153 Q100 168 124 153" fill="none" stroke="#475569" stroke-width="2" stroke-dasharray="3 4" stroke-linecap="round"/>
+        <path d="M74 160 Q100 177 126 160" fill="none" stroke="#E2E8F0" stroke-width="6" stroke-linecap="round"/>
+        <path d="M74 160 Q100 177 126 160" fill="none" stroke="#64748B" stroke-width="2.2" stroke-dasharray="3 4" stroke-linecap="round"/>
+        <rect x="96" y="168" width="8" height="10" rx="2" fill="#F1F5F9" stroke="#64748B" stroke-width="1.2"/>
+        <path d="M58 72 C58 46 76 38 100 38 C124 38 142 46 142 72 L139 116 C135 138 118 156 100 156 C82 156 65 138 61 116 Z" fill="url(#be-skin)"/>
+        <path d="M54 84 C52 46 72 34 100 36 C128 34 148 46 146 84 C138 64 124 54 100 60 C76 54 62 64 54 84 Z" fill="url(#be-roots)"/>
+        <path d="M74 44 Q88 38 97 44" fill="none" stroke="#F7FEE7" stroke-width="3" stroke-linecap="round" opacity="0.8"/>
+        <path d="M126 44 Q112 38 103 44" fill="none" stroke="#F7FEE7" stroke-width="3" stroke-linecap="round" opacity="0.8"/>
+        <path d="M100 36 V59" stroke="#3F6212" stroke-width="2.2" stroke-linecap="round"/>
+        <path d="M95 52 C74 62 62 86 58 134 C54 100 62 64 88 48 Z" fill="#141612"/>
+        <path d="M105 52 C126 62 138 86 142 134 C146 100 138 64 112 48 Z" fill="#141612"/>
+        <path d="M56 76 C50 104 52 130 62 146" fill="none" stroke="#181915" stroke-width="4" stroke-linecap="round"/>
+        <path d="M144 76 C150 104 148 130 138 146" fill="none" stroke="#181915" stroke-width="4" stroke-linecap="round"/>
+        <path d="M68 88 Q80 84 91 88" fill="none" stroke="#292524" stroke-width="3.6" stroke-linecap="round"/>
+        <path d="M132 88 Q120 84 109 88" fill="none" stroke="#292524" stroke-width="3.6" stroke-linecap="round"/>
+        <path d="M54 91 L100 94 L146 91 L138 111 C132 120 116 121 107 112 L100 106 L93 112 C84 121 68 120 62 111 Z"
+              fill="url(#be-visor)" stroke="#65FF26" stroke-width="4.5" stroke-linejoin="round"/>
+        <path d="M64 96 L88 97 L78 112 L68 110 Z" fill="#A7F3D0" opacity="0.32"/>
+        <path d="M114 97 L136 96 L130 109 L116 111 Z" fill="#E9D5FF" opacity="0.28"/>
+        <path d="M94 121 Q100 125 106 121" fill="none" stroke="#C08E79" stroke-width="2.4" stroke-linecap="round"/>
+        <path d="M84 136 Q92 131 100 134 Q108 131 116 136 Q100 147 84 136 Z" fill="#CC7482"/>
+        <path d="M86 137 Q100 139 114 137" fill="none" stroke="#8E4250" stroke-width="1.6"/>
+        <path d="M96 141 H104" stroke="#FFE4E6" stroke-width="1.8" stroke-linecap="round" opacity="0.7"/>
+      </svg>
+
+      <!-- 6. OLIVER TREE (Bowl Cut, Red Shades & 90s Windbreaker) -->
+      <svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <radialGradient id="ot-skin" cx="42%" cy="32%" r="70%">
+            <stop offset="0%" stop-color="#FFE6D4"/>
+            <stop offset="62%" stop-color="#F1C2A3"/>
+            <stop offset="100%" stop-color="#D19877"/>
+          </radialGradient>
+          <linearGradient id="ot-hair" x1="15%" y1="5%" x2="85%" y2="95%">
+            <stop offset="0%" stop-color="#36312C"/>
+            <stop offset="48%" stop-color="#191614"/>
+            <stop offset="100%" stop-color="#080706"/>
+          </linearGradient>
+          <linearGradient id="ot-blue" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#6B8EF0"/>
+            <stop offset="55%" stop-color="#4A6FD1"/>
+            <stop offset="100%" stop-color="#2E4DA3"/>
+          </linearGradient>
+          <linearGradient id="ot-pink" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#F9689E"/>
+            <stop offset="100%" stop-color="#D63B76"/>
+          </linearGradient>
+          <linearGradient id="ot-red" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#FF4726"/>
+            <stop offset="100%" stop-color="#C81E0B"/>
+          </linearGradient>
+        </defs>
+        <path d="M40 184 C46 160 66 154 100 156 C134 154 154 160 160 184 C140 194 60 194 40 184 Z" fill="url(#ot-blue)"/>
+        <path d="M58 134 C56 122 66 120 72 132 L82 158 H118 L128 132 C134 120 144 122 142 134 L138 164 H62 Z" fill="#FACC15" stroke="#CA8A04" stroke-width="1.5"/>
+        <path d="M55 88 C47 88 47 110 58 115 Z" fill="#E6B292"/>
+        <path d="M145 88 C153 88 153 110 142 115 Z" fill="#E6B292"/>
+        <path d="M56 72 C56 44 74 36 100 36 C126 36 144 44 144 72 L141 118 C138 140 122 156 100 156 C78 156 62 140 59 118 Z" fill="url(#ot-skin)"/>
+        <path d="M58 138 C64 154 80 160 100 160 C120 160 136 154 142 138 L145 168 C134 178 66 178 55 168 Z" fill="url(#ot-blue)"/>
+        <path d="M62 145 Q80 156 90 158 M138 145 Q120 156 110 158" fill="none" stroke="#93B4FF" stroke-width="2" stroke-linecap="round" opacity="0.5"/>
+        <path d="M87 156 L113 156 L117 188 H83 Z" fill="url(#ot-pink)"/>
+        <circle cx="94" cy="166" r="3.2" fill="#18181B"/>
+        <circle cx="98" cy="180" r="3.2" fill="#18181B"/>
+        <path d="M44 82 C40 40 66 16 100 16 C134 16 160 40 156 82 C154 88 146 90 140 84 C122 76 78 76 60 84 C54 90 46 88 44 82 Z" fill="url(#ot-hair)"/>
+        <path d="M52 66 Q100 54 148 66" fill="none" stroke="#9CA3AF" stroke-width="5.5" stroke-linecap="round" opacity="0.42"/>
+        <path d="M58 67 Q100 56 142 67" fill="none" stroke="#F8FAFC" stroke-width="2" stroke-linecap="round" opacity="0.45"/>
+        <path d="M68 62 L66 78 M82 59 L81 76 M100 58 V75 M118 59 L119 76 M132 62 L134 78" stroke="#090807" stroke-width="1.4" opacity="0.5"/>
+        <path d="M53 89 L64 93 L94 94 L106 94 L136 93 L147 89 L144 97 L138 100 L135 110 C133 116 112 117 107 109 L104 101 H96 L93 109 C88 117 67 116 65 110 L62 100 L56 97 Z"
+              fill="url(#ot-red)"/>
+        <rect x="65" y="96" width="29" height="15" rx="5.5" fill="#090B0E"/>
+        <rect x="106" y="96" width="29" height="15" rx="5.5" fill="#090B0E"/>
+        <path d="M70 99 L81 99" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+        <path d="M111 99 L122 99" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+        <path d="M98 106 L94 119 Q100 124 106 119 L102 106" fill="#E3B192" opacity="0.45"/>
+        <path d="M92 120 Q100 125 108 120" fill="none" stroke="#B57E60" stroke-width="2.5" stroke-linecap="round"/>
+        <path d="M84 136 Q100 131 116 136" fill="none" stroke="#A65E52" stroke-width="3.6" stroke-linecap="round"/>
+        <path d="M91 141 Q100 144 109 141" fill="none" stroke="#C99275" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+
+      <!-- 7. ED SHEERAN -->
+      <svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <radialGradient id="ed-skin" cx="42%" cy="32%" r="70%">
+            <stop offset="0%" stop-color="#FFF0E5"/>
+            <stop offset="65%" stop-color="#F4CCB3"/>
+            <stop offset="100%" stop-color="#D9A384"/>
+          </radialGradient>
+          <linearGradient id="ed-hair" x1="15%" y1="5%" x2="85%" y2="95%">
+            <stop offset="0%" stop-color="#FF9B4A"/>
+            <stop offset="48%" stop-color="#E85D1A"/>
+            <stop offset="100%" stop-color="#A83A0B"/>
+          </linearGradient>
+          <linearGradient id="ed-beard" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#D9682B" stop-opacity="0.45"/>
+            <stop offset="100%" stop-color="#A83E0E" stop-opacity="0.72"/>
+          </linearGradient>
+        </defs>
+        <path d="M82 152 H118 V178 H82 Z" fill="#E0B194"/>
+        <path d="M56 180 C66 162 82 162 100 166 C118 162 134 162 144 180 C130 190 70 190 56 180 Z" fill="#1F2937"/>
+        <path d="M82 164 Q100 176 118 164" fill="none" stroke="#374151" stroke-width="4" stroke-linecap="round"/>
+        <path d="M40 94 C32 64 46 32 76 22 C96 14 128 16 148 34 C166 52 166 80 156 100 L144 114 H56 Z" fill="url(#ed-hair)"/>
+        <path d="M54 96 C46 96 46 116 56 120 Z" fill="#EBBC9E"/>
+        <path d="M146 96 C154 96 154 116 144 120 Z" fill="#EBBC9E"/>
+        <path d="M56 72 C56 46 74 38 100 38 C126 38 144 46 144 72 L142 118 C140 144 122 162 100 162 C78 162 60 144 58 118 Z" fill="url(#ed-skin)"/>
+        <path d="M58 118 C59 144 78 163 100 163 C122 163 141 144 142 118 C134 134 122 144 100 144 C78 144 66 134 58 118 Z" fill="url(#ed-beard)"/>
+        <path d="M85 154 Q100 162 115 154" fill="none" stroke="#B84A14" stroke-width="4" stroke-linecap="round" opacity="0.75"/>
+        <path d="M44 82 C42 40 66 18 102 18 C136 18 158 40 154 84 C146 66 136 62 126 70 L122 58 L108 72 L100 58 L84 74 L76 62 L60 76 C52 72 48 76 44 82 Z" fill="url(#ed-hair)"/>
+        <path d="M68 24 L82 14 L92 22 M114 18 L128 14 L134 26" fill="url(#ed-hair)"/>
+        <path d="M68 34 Q100 22 132 34" fill="none" stroke="#FDBA74" stroke-width="3.5" stroke-linecap="round" opacity="0.65"/>
+        <path d="M67 87 Q79 82 90 87" fill="none" stroke="#C2410C" stroke-width="3.6" stroke-linecap="round"/>
+        <path d="M133 87 Q121 82 110 87" fill="none" stroke="#C2410C" stroke-width="3.6" stroke-linecap="round"/>
+        <path d="M68 100 Q79 93 90 100 Q79 107 68 100 Z" fill="#FFFFFF"/>
+        <circle cx="79" cy="100" r="4.8" fill="#38BDF8"/>
+        <circle cx="79" cy="100" r="2.3" fill="#0F172A"/>
+        <circle cx="80.6" cy="98.4" r="1.4" fill="#FFFFFF"/>
+        <path d="M110 100 Q121 93 132 100 Q121 107 110 100 Z" fill="#FFFFFF"/>
+        <circle cx="121" cy="100" r="4.8" fill="#38BDF8"/>
+        <circle cx="121" cy="100" r="2.3" fill="#0F172A"/>
+        <circle cx="122.6" cy="98.4" r="1.4" fill="#FFFFFF"/>
+        <rect x="61" y="88" width="35" height="24" rx="7" fill="#FFFFFF" fill-opacity="0.14" stroke="#1E293B" stroke-width="3.2"/>
+        <rect x="104" y="88" width="35" height="24" rx="7" fill="#FFFFFF" fill-opacity="0.14" stroke="#1E293B" stroke-width="3.2"/>
+        <line x1="96" y1="98" x2="104" y2="98" stroke="#1E293B" stroke-width="3.2"/>
+        <path d="M67 93 L75 93" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" opacity="0.65"/>
+        <path d="M110 93 L118 93" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" opacity="0.65"/>
+        <g fill="#C2592B" opacity="0.55">
+          <circle cx="69" cy="118" r="1.3"/>
+          <circle cx="75" cy="121" r="1.2"/>
+          <circle cx="79" cy="117" r="1.1"/>
+          <circle cx="131" cy="118" r="1.3"/>
+          <circle cx="125" cy="121" r="1.2"/>
+          <circle cx="121" cy="117" r="1.1"/>
+        </g>
+        <path d="M93 118 Q100 123 107 118" fill="none" stroke="#C5896A" stroke-width="2.4" stroke-linecap="round"/>
+        <path d="M81 134 Q100 148 119 134 Q100 137 81 134 Z" fill="#FFFFFF"/>
+        <path d="M81 134 Q100 148 119 134" fill="none" stroke="#A65E46" stroke-width="2.2" stroke-linecap="round"/>
+      </svg>
+
+      <!-- 8. BOB MARLEY -->
+      <svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <radialGradient id="bm-skin" cx="40%" cy="32%" r="70%">
+            <stop offset="0%" stop-color="#AD6E46"/>
+            <stop offset="60%" stop-color="#804B2A"/>
+            <stop offset="100%" stop-color="#573018"/>
+          </radialGradient>
+          <linearGradient id="bm-dread" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#3B322E"/>
+            <stop offset="100%" stop-color="#14100E"/>
+          </linearGradient>
+        </defs>
+        <g fill="url(#bm-dread)" stroke="#2A221E" stroke-width="1.2">
+          <rect x="26" y="72" width="18" height="98" rx="9" transform="rotate(12 35 121)"/>
+          <rect x="39" y="76" width="17" height="96" rx="8.5" transform="rotate(6 47 124)"/>
+          <rect x="52" y="84" width="16" height="86" rx="8"/>
+          <rect x="156" y="72" width="18" height="98" rx="9" transform="rotate(-12 165 121)"/>
+          <rect x="144" y="76" width="17" height="96" rx="8.5" transform="rotate(-6 153 124)"/>
+          <rect x="132" y="84" width="16" height="86" rx="8"/>
+        </g>
+        <path d="M84 152 H116 V178 C116 184 84 184 84 178 Z" fill="#693B1F"/>
+        <path d="M58 72 C58 54 76 48 100 48 C124 48 142 54 142 72 L139 118 C136 140 120 160 100 160 C80 160 64 140 61 118 Z" fill="url(#bm-skin)"/>
+        <path d="M38 78 C32 38 56 14 100 14 C144 14 168 38 162 78 Z" fill="#DC2626"/>
+        <path d="M37 54 H163 L162 70 H38 Z" fill="#FACC15"/>
+        <path d="M38 66 H162 L160 80 H40 Z" fill="#16A34A"/>
+        <rect x="38" y="74" width="124" height="12" rx="6" fill="#18181B"/>
+        <path d="M64 26 Q100 18 136 26" fill="none" stroke="#FCA5A5" stroke-width="3.5" stroke-linecap="round" opacity="0.65"/>
+        <path d="M68 92 Q79 87 90 92" fill="none" stroke="#18120F" stroke-width="3.6" stroke-linecap="round"/>
+        <path d="M132 92 Q121 87 110 92" fill="none" stroke="#18120F" stroke-width="3.6" stroke-linecap="round"/>
+        <path d="M69 103 Q79 96 90 103 Q79 108 69 103 Z" fill="#FFFFFF"/>
+        <circle cx="79.5" cy="102.5" r="4.4" fill="#1C1410"/>
+        <circle cx="81" cy="101" r="1.4" fill="#FFFFFF"/>
+        <path d="M110 103 Q121 96 131 103 Q121 108 110 103 Z" fill="#FFFFFF"/>
+        <circle cx="120.5" cy="102.5" r="4.4" fill="#1C1410"/>
+        <circle cx="122" cy="101" r="1.4" fill="#FFFFFF"/>
+        <path d="M90 117 Q100 124 110 117" fill="none" stroke="#4D2914" stroke-width="3" stroke-linecap="round"/>
+        <path d="M76 130 Q100 152 124 130 Q100 135 76 130 Z" fill="#FFFFFF"/>
+        <path d="M76 130 Q100 152 124 130" fill="none" stroke="#4D2914" stroke-width="2.2" stroke-linecap="round"/>
+        <path d="M88 153 Q100 160 112 153" fill="none" stroke="#1A1411" stroke-width="4" stroke-linecap="round"/>
+      </svg>
+
+      <!-- 9. TAYLOR SWIFT -->
+      <svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <radialGradient id="tw-skin" cx="42%" cy="32%" r="70%">
+            <stop offset="0%" stop-color="#FFF5EE"/>
+            <stop offset="65%" stop-color="#F6D8C6"/>
+            <stop offset="100%" stop-color="#D9AE98"/>
+          </radialGradient>
+          <linearGradient id="tw-hair" x1="15%" y1="10%" x2="85%" y2="90%">
+            <stop offset="0%" stop-color="#FEF3C7"/>
+            <stop offset="48%" stop-color="#F5C563"/>
+            <stop offset="100%" stop-color="#C68D2E"/>
+          </linearGradient>
+        </defs>
+        <path d="M40 76 C36 34 62 16 100 16 C138 16 164 34 160 76 C166 104 168 142 152 166 C140 174 128 168 124 156 H76 C72 168 60 174 48 166 C32 142 34 104 40 76 Z" fill="url(#tw-hair)"/>
+        <path d="M86 150 H114 V178 H86 Z" fill="#E8C2AC"/>
+        <path d="M56 72 C56 48 74 40 100 40 C126 40 144 48 144 72 L140 116 C136 138 118 158 100 158 C82 158 64 138 60 116 Z" fill="url(#tw-skin)"/>
+        <path d="M44 82 C44 36 68 18 100 18 C132 18 156 36 156 82 C142 78 130 78 118 80 L114 70 L108 80 C98 79 86 79 76 80 L72 72 L66 80 C56 79 48 80 44 82 Z" fill="url(#tw-hair)"/>
+        <path d="M68 30 Q100 22 132 30" fill="none" stroke="#FFFBEB" stroke-width="4" stroke-linecap="round" opacity="0.75"/>
+        <path d="M67 99 Q79 92 91 99 Q79 107 67 99 Z" fill="#FFFFFF"/>
+        <circle cx="79" cy="99" r="5" fill="#3B82F6"/>
+        <circle cx="79" cy="99" r="2.4" fill="#0F172A"/>
+        <circle cx="80.8" cy="97.3" r="1.5" fill="#FFFFFF"/>
+        <path d="M58 93 L67 98 Q79 90 91 98" fill="none" stroke="#111827" stroke-width="3.2" stroke-linecap="round"/>
+        <path d="M109 99 Q121 92 133 99 Q121 107 109 99 Z" fill="#FFFFFF"/>
+        <circle cx="121" cy="99" r="5" fill="#3B82F6"/>
+        <circle cx="121" cy="99" r="2.4" fill="#0F172A"/>
+        <circle cx="122.8" cy="97.3" r="1.5" fill="#FFFFFF"/>
+        <path d="M142 93 L133 98 Q121 90 109 98" fill="none" stroke="#111827" stroke-width="3.2" stroke-linecap="round"/>
+        <ellipse cx="70" cy="115" rx="9" ry="5" fill="#FB7185" opacity="0.22"/>
+        <ellipse cx="130" cy="115" rx="9" ry="5" fill="#FB7185" opacity="0.22"/>
+        <path d="M96 116 L100 119 L104 116" fill="none" stroke="#C99A82" stroke-width="2" stroke-linecap="round"/>
+        <path d="M82 134 Q91 127 100 132 Q109 127 118 134 Q100 148 82 134 Z" fill="#DC2626"/>
+        <path d="M84 135 Q100 137 116 135" fill="none" stroke="#7F1D1D" stroke-width="1.6"/>
+        <path d="M95 140 H105" stroke="#FECACA" stroke-width="2" stroke-linecap="round" opacity="0.75"/>
+      </svg>
+
+      <!-- 10. MARSHMELLO -->
+      <svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="mm-shell" x1="12%" y1="15%" x2="92%" y2="88%">
+            <stop offset="0%" stop-color="#FFFFFF"/>
+            <stop offset="58%" stop-color="#F1F5F9"/>
+            <stop offset="86%" stop-color="#CBD5E1"/>
+            <stop offset="100%" stop-color="#94A3B8"/>
+          </linearGradient>
+          <linearGradient id="mm-top" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#FFFFFF"/>
+            <stop offset="100%" stop-color="#E2E8F0"/>
+          </linearGradient>
+          <linearGradient id="mm-hoodie" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#F8FAFC"/>
+            <stop offset="100%" stop-color="#CBD5E1"/>
+          </linearGradient>
+        </defs>
+        <path d="M58 178 C66 160 82 158 100 162 C118 158 134 160 142 178 C128 190 72 190 58 178 Z" fill="url(#mm-hoodie)" stroke="#CBD5E1" stroke-width="1.5"/>
+        <path d="M88 164 V183 M112 164 V183" stroke="#94A3B8" stroke-width="2.8" stroke-linecap="round"/>
+        <circle cx="88" cy="184" r="2.2" fill="#64748B"/>
+        <circle cx="112" cy="184" r="2.2" fill="#64748B"/>
+        <ellipse cx="100" cy="161" rx="46" ry="8" fill="#64748B" opacity="0.25"/>
+        <path d="M40 44 C40 24 66 18 100 18 C134 18 160 24 160 44 V142 C160 158 134 164 100 164 C66 164 40 158 40 142 Z"
+              fill="url(#mm-shell)" stroke="#CBD5E1" stroke-width="2"/>
+        <ellipse cx="100" cy="36" rx="55" ry="12" fill="url(#mm-top)" stroke="#E2E8F0" stroke-width="1.5"/>
+        <rect x="49" y="54" width="10" height="92" rx="5" fill="#FFFFFF" opacity="0.88"/>
+        <rect x="145" y="58" width="5" height="84" rx="2.5" fill="#FFFFFF" opacity="0.35"/>
+        <g stroke="#CBD5E1" stroke-width="13" stroke-linecap="round" opacity="0.55">
+          <line x1="65" y1="73" x2="87" y2="95"/>
+          <line x1="87" y1="73" x2="65" y2="95"/>
+          <line x1="113" y1="73" x2="135" y2="95"/>
+          <line x1="135" y1="73" x2="113" y2="95"/>
+        </g>
+        <g stroke="#0F172A" stroke-width="10" stroke-linecap="round">
+          <line x1="65" y1="72" x2="87" y2="94"/>
+          <line x1="87" y1="72" x2="65" y2="94"/>
+          <line x1="113" y1="72" x2="135" y2="94"/>
+          <line x1="135" y1="72" x2="113" y2="94"/>
+        </g>
+        <g stroke="#334155" stroke-width="1.6" stroke-dasharray="2 3" stroke-linecap="round">
+          <line x1="68" y1="75" x2="84" y2="91"/>
+          <line x1="116" y1="75" x2="132" y2="91"/>
+        </g>
+        <path d="M62 114 C72 142 128 142 138 114" fill="none" stroke="#CBD5E1" stroke-width="13" stroke-linecap="round" opacity="0.6"/>
+        <path d="M62 113 C72 141 128 141 138 113" fill="none" stroke="#0F172A" stroke-width="10" stroke-linecap="round"/>
+        <path d="M70 119 C80 135 120 135 130 119" fill="none" stroke="#334155" stroke-width="1.5" stroke-dasharray="3 4" stroke-linecap="round"/>
+      </svg>
+
+      <!-- 11. DAFT PUNK (Guy-Manuel Gold Helmet) -->
+      <svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <radialGradient id="dp-gold" cx="35%" cy="22%" r="75%">
+            <stop offset="0%" stop-color="#FEFCE8"/>
+            <stop offset="28%" stop-color="#FACC15"/>
+            <stop offset="65%" stop-color="#D97706"/>
+            <stop offset="92%" stop-color="#92400E"/>
+            <stop offset="100%" stop-color="#5C2808"/>
+          </radialGradient>
+          <linearGradient id="dp-visor" x1="15%" y1="5%" x2="85%" y2="95%">
+            <stop offset="0%" stop-color="#334155"/>
+            <stop offset="38%" stop-color="#0F172A"/>
+            <stop offset="100%" stop-color="#020617"/>
+          </linearGradient>
+          <linearGradient id="dp-glass" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.42"/>
+            <stop offset="55%" stop-color="#FFFFFF" stop-opacity="0.06"/>
+            <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+          </linearGradient>
+          <linearGradient id="dp-led" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#FB7185"/>
+            <stop offset="33%" stop-color="#FACC15"/>
+            <stop offset="66%" stop-color="#4ADE80"/>
+            <stop offset="100%" stop-color="#38BDF8"/>
+          </linearGradient>
+          <clipPath id="dp-vclip">
+            <path d="M55 96 C55 60 72 48 100 48 C128 48 145 60 145 96 C145 129 128 146 100 146 C72 146 55 129 55 96 Z"/>
+          </clipPath>
+        </defs>
+        <path d="M60 178 C68 162 82 160 88 164 L100 180 L112 164 C118 160 132 162 140 178 C128 190 72 190 60 178 Z" fill="#111827"/>
+        <polygon points="88,164 100,182 112,164" fill="#F8FAFC"/>
+        <polygon points="97,168 103,168 101,182 99,182" fill="#0F172A"/>
+        <rect x="82" y="152" width="36" height="16" rx="6" fill="#1E293B"/>
+        <rect x="28" y="76" width="22" height="46" rx="11" fill="url(#dp-gold)" stroke="#92400E" stroke-width="1.5"/>
+        <rect x="33" y="88" width="6" height="22" rx="3" fill="#451A03" opacity="0.55"/>
+        <rect x="150" y="76" width="22" height="46" rx="11" fill="url(#dp-gold)" stroke="#92400E" stroke-width="1.5"/>
+        <rect x="161" y="88" width="6" height="22" rx="3" fill="#451A03" opacity="0.55"/>
+        <path d="M41 96 C41 38 64 18 100 18 C136 18 159 38 159 96 C159 138 136 164 100 164 C64 164 41 138 41 96 Z"
+              fill="url(#dp-gold)" stroke="#B45309" stroke-width="1.8"/>
+        <path d="M64 33 Q100 21 136 33" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" opacity="0.78"/>
+        <path d="M84 155 Q100 159 116 155" fill="none" stroke="#78350F" stroke-width="2.4" stroke-linecap="round" opacity="0.65"/>
+        <path d="M53 96 C53 58 71 45 100 45 C129 45 147 58 147 96 C147 131 129 149 100 149 C71 149 53 131 53 96 Z"
+              fill="none" stroke="#FDE047" stroke-width="2.5" opacity="0.65"/>
+        <path d="M55 96 C55 60 72 48 100 48 C128 48 145 60 145 96 C145 129 128 146 100 146 C72 146 55 129 55 96 Z"
+              fill="url(#dp-visor)"/>
+        <g clip-path="url(#dp-vclip)">
+          <path d="M46 68 L138 38 L152 68 L52 104 Z" fill="url(#dp-glass)"/>
+        </g>
+        <g fill="url(#dp-led)">
+          <rect x="65" y="84" width="6.5" height="6" rx="1.5"/>
+          <rect x="65" y="92" width="6.5" height="6" rx="1.5"/>
+          <rect x="65" y="100" width="6.5" height="6" rx="1.5"/>
+          <rect x="65" y="108" width="6.5" height="6" rx="1.5"/>
+          <rect x="128.5" y="84" width="6.5" height="6" rx="1.5"/>
+          <rect x="128.5" y="92" width="6.5" height="6" rx="1.5"/>
+          <rect x="128.5" y="100" width="6.5" height="6" rx="1.5"/>
+          <rect x="128.5" y="108" width="6.5" height="6" rx="1.5"/>
+        </g>
+        <path d="M72 60 Q100 51 128 60" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" opacity="0.45"/>
+      </svg>
+
+    </div>
+  </div>
+
+  <script>
+    const actor = document.getElementById('actor');
+    const icons = actor.querySelectorAll('svg');
+
+    // --- Motion Settings ---
+    const DURATION = 686;   // ms per hop (0.70x)
+    const JUMP_HEIGHT = 14; // small upward hop in px
+    const SIDE_DRIFT = 3;   // subtle ~88-degree horizontal drift in px
+    const MAX_TILT = 16;    // rotation sweep from -16deg to +16deg around center
+
+    let currentIndex = 0;
+    let direction = -1;     // alternates -1 and +1 on every impact
+    let progress = 0;
+    let lastTime = null;
+
+    function swapAndReverse() {
+      icons[currentIndex].classList.remove('active');
+      currentIndex = (currentIndex + 1) % icons.length;
+      icons[currentIndex].classList.add('active');
+      direction *= -1;
+    }
+
+    function animate(timestamp) {
+      if (lastTime === null) lastTime = timestamp;
+
+      const dt = Math.min(timestamp - lastTime, 100);
+      lastTime = timestamp;
+
+      progress += dt / DURATION;
+
+      // Hit the invisible point -> swap icon and reverse rotation/drift direction
+      if (progress >= 1) {
+        progress %= 1;
+        swapAndReverse();
+      }
+
+      const t = progress;
+
+      // Small parabolic upward hop (0 -> -JUMP_HEIGHT -> 0)
+      const y = -4 * JUMP_HEIGHT * t * (1 - t);
+
+      // Subtle near-vertical (~88°) horizontal drift out and back
+      const x = direction * SIDE_DRIFT * Math.sin(Math.PI * t);
+
+      // Continuous center-point rotation from one tilt extreme to the other
+      const rotate = direction * MAX_TILT * (2 * t - 1);
+
+      actor.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0) rotate(${rotate.toFixed(2)}deg)`;
+
+      requestAnimationFrame(animate);
+    }
+
+    requestAnimationFrame(animate);
+  </script>
+
+</body>
+</html>
