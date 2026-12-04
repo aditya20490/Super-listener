@@ -19,6 +19,23 @@ jobs:
       - name: Get repo code
         uses: actions/checkout@v4
 
+      - name: Prepare the signing key (your own key, so users can update the app)
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KS_B64" ] || [ -z "$KS_PASS" ]; then
+            echo "::error::The signing key is missing. Add the two secrets ANDROID_KEYSTORE_B64 and ANDROID_KEYSTORE_PASSWORD (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+          echo "$KS_B64" | tr -d ' \n\r' | base64 -d > "$RUNNER_TEMP/musicplus.jks"
+          keytool -list -keystore "$RUNNER_TEMP/musicplus.jks" -storepass "$KS_PASS" -alias musicplus > /dev/null || {
+            echo "::error::The signing key or its password is wrong. Re-paste the two secrets."
+            exit 1
+          }
+          echo "KEYSTORE_PATH=$RUNNER_TEMP/musicplus.jks" >> "$GITHUB_ENV"
+          echo "KEYSTORE_PASSWORD=$KS_PASS" >> "$GITHUB_ENV"
+
       - name: Get the music player code (read only, your old repo is not changed)
         uses: actions/checkout@v4
         with:
@@ -102,6 +119,7 @@ jobs:
           node patch-stats.js
           node patch-karaoke.js || echo "WARNING: the Karaoke button could not be added, building without it"
           node patch-home-finder.js || echo "WARNING: the Home Screen online results could not be added, building without them"   # <-- NEW LINE
+          node install-legal.js js
 
       - name: Create the app project
         run: |
@@ -174,6 +192,10 @@ jobs:
           add_native() {
             # Music Finder: pulls the Task Automator engine into the Android project and registers its bridge
             node ../link-finder.js || exit 1
+
+            # Release kit: native crash logger, and signing with your own key
+            node ../install-legal.js native || exit 1
+            node ../install-legal.js sign || exit 1
 
             # Text to Speech: the offline Kokoro voices. If this fails, the app is still built, just without voices.
             node ../link-tts.js || echo "WARNING: the voice engine could not be added, building without voices"
@@ -333,6 +355,7 @@ jobs:
           APK=musicapp/android/app/build/outputs/apk/release/app-release.apk
           ls -la "$APK"
           test -s "$APK"
+          cp "$APK" musicapp/android/app/build/outputs/apk/release/MusicPlus.apk
 
       - name: Publish APK to Releases
         uses: softprops/action-gh-release@v2
@@ -340,5 +363,5 @@ jobs:
           tag_name: build-${{ github.run_number }}
           name: Build ${{ github.run_number }}
           body_path: release_notes.md
-          files: musicapp/android/app/build/outputs/apk/release/app-release.apk
+          files: musicapp/android/app/build/outputs/apk/release/MusicPlus.apk
           make_latest: true
