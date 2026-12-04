@@ -5,7 +5,7 @@ package com.musicplus.audioedit;
  *
  * All audio here is 16-bit STEREO interleaved at SR (44100 Hz): frame f is d[2f] (left) and d[2f+1] (right).
  *
- *  - process(): turns the part [in, out) of a source into what one strip sounds like (reverse, speed, pitch, bass, treble).
+ *  - process(): turns the part [in, out) of a source into what one strip sounds like (reverse, speed, pitch, bass, treble, 8D).
  *  - mix():     adds all strips together for a stretch of the timeline (volume, pan, layer mute/solo, fades).
  */
 public final class MultiMix {
@@ -67,9 +67,9 @@ public final class MultiMix {
     // ------------------------------------------------------------------ one strip: reverse, speed, pitch, EQ
 
     /** True when the strip needs its own processed copy (otherwise it can just point into the source). */
-    public static boolean needsProcessing(boolean reverse, double speed, boolean keepPitch, double semis, double bassDb, double trebleDb) {
+    public static boolean needsProcessing(boolean reverse, double speed, boolean keepPitch, double semis, double bassDb, double trebleDb, boolean eight) {
         double[] r = ratios(speed, keepPitch, semis);
-        return reverse || Math.abs(r[0] - 1) > 1e-4 || Math.abs(r[1] - 1) > 1e-4 || Math.abs(bassDb) > 0.05 || Math.abs(trebleDb) > 0.05;
+        return eight || reverse || Math.abs(r[0] - 1) > 1e-4 || Math.abs(r[1] - 1) > 1e-4 || Math.abs(bassDb) > 0.05 || Math.abs(trebleDb) > 0.05;
     }
 
     /** { P, S }: P = how much the pitch is raised (resample factor), S = how much it must be stretched to land on the right length. */
@@ -86,7 +86,8 @@ public final class MultiMix {
     }
 
     /** The processed copy of [inFrame, outFrame) of src. Never changes src. */
-    public static short[] process(short[] src, int srcFrames, int inFrame, int outFrame, boolean reverse, double speed, boolean keepPitch, double semis, double bassDb, double trebleDb) {
+    public static short[] process(short[] src, int srcFrames, int inFrame, int outFrame, boolean reverse, double speed, boolean keepPitch, double semis, double bassDb, double trebleDb,
+                                  boolean eight, double e8Speed, double e8Intensity, double e8Room, double e8Reverb) {
         int a = Math.max(0, Math.min(srcFrames - 1, inFrame));
         int b = Math.max(a + 1, Math.min(srcFrames, outFrame));
         int n = b - a;
@@ -110,6 +111,7 @@ public final class MultiMix {
         }
         if (Math.abs(bassDb) > 0.05) biquad(x, shelf(true, 120.0, bassDb));
         if (Math.abs(trebleDb) > 0.05) biquad(x, shelf(false, 6000.0, trebleDb));
+        if (eight) Eight.apply(x, e8Speed, e8Intensity, e8Room, e8Reverb);
         return x;
     }
 
