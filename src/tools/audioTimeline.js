@@ -35,7 +35,10 @@ export const G = {
   STRIP_H: 46,
   TOP_PAD: 8, // space above the first layer
   RULER_H: 26,
-  HANDLE_W: 24, // the white trim handles
+  HANDLE_W: 16, // the white trim handles you see (thin)
+  FRAME: 2, // thickness of the white frame around the chosen strip
+  HANDLE_HIT: 34, // how far out you can touch to grab a handle (bigger than you see: 48 dp is the usual finger size)
+  SNAP_DP: 10, // magnet: how close, on screen, before something grabs
   MIN_PPS: 10, // dp per second, zoomed out
   MAX_PPS: 260, // zoomed in
   DEFAULT_PPS: 78,
@@ -117,6 +120,11 @@ export function makeClip(src, extra) {
       fadeIn: 0,
       fadeOut: 0,
       rev: false,
+      eight: false, // 8D: the sound circles around your head (the same engine as the player's 8D button)
+      e8speed: 0.5, // 0..1, the same defaults as the player
+      e8int: 0.85,
+      e8room: 0.65,
+      e8rev: 0.6,
       color: 'gray',
     },
     extra || {}
@@ -297,6 +305,11 @@ export function toNative(p) {
       fadeIn: c.fadeIn,
       fadeOut: c.fadeOut,
       rev: c.rev,
+      eight: !!c.eight,
+      e8speed: c.e8speed,
+      e8int: c.e8int,
+      e8room: c.e8room,
+      e8rev: c.e8rev,
     })),
   };
 }
@@ -316,11 +329,11 @@ export function hitTest(p, sel, x, y, v) {
     const li = c ? layerIndex(p, c.layer) : -1;
     if (c && li >= 0) {
       const top = rowTop(li, v);
-      if (y >= top - 6 && y <= top + G.STRIP_H + 6) {
+      if (y >= top - 10 && y <= top + G.STRIP_H + 10) {
         const sx = timeToX(c.start, v);
         const ex = timeToX(clipEnd(c), v);
-        const inL = x >= sx - G.HANDLE_W - 6 && x <= sx + 10;
-        const inR = x >= ex - 10 && x <= ex + G.HANDLE_W + 6;
+        const inL = x >= sx - G.HANDLE_HIT && x <= sx + 12;
+        const inR = x >= ex - 12 && x <= ex + G.HANDLE_HIT;
         if (inL && inR) return { type: Math.abs(x - sx) <= Math.abs(x - ex) ? 'trimL' : 'trimR', id: c.id };
         if (inL) return { type: 'trimL', id: c.id };
         if (inR) return { type: 'trimR', id: c.id };
@@ -388,6 +401,48 @@ export function rulerMarks(pps, tA, tB) {
     dots.push(t + step / 2);
   }
   return { labels: labels, dots: dots, step: step };
+}
+
+// ---------- magnetic snapping ----------
+// Like the pro editors (Premiere, DaVinci Resolve, CapCut, DAWs): things you drag are pulled to the start of the timeline, the
+// playhead and the edges of the other strips when they come within SNAP_DP of them ON SCREEN (so it feels the same at every zoom).
+
+// Every time something may snap to: the start (0), the playhead (when given) and both edges of every other strip.
+export function snapPoints(p, excludeId, playhead) {
+  const pts = [0];
+  if (playhead !== null && playhead !== undefined) pts.push(playhead);
+  p.clips.forEach((c) => {
+    if (c.id === excludeId) return;
+    pts.push(c.start);
+    pts.push(clipEnd(c));
+  });
+  return pts;
+}
+
+// The closest point to t if it is near enough: { t, snapped, at }.
+export function snapNearest(t, points, pps, thresholdDp) {
+  const lim = (thresholdDp === undefined ? G.SNAP_DP : thresholdDp) / pps;
+  let best = null;
+  let bd = lim;
+  for (let i = 0; i < points.length; i++) {
+    const d = Math.abs(points[i] - t);
+    if (d <= bd) {
+      bd = d;
+      best = points[i];
+    }
+  }
+  return best === null ? { t: t, snapped: false, at: null } : { t: best, snapped: true, at: best };
+}
+
+// A strip being moved: its start edge OR its end edge may snap, whichever is closer. Returns { start, snapped, at }.
+export function snapMove(start, len, points, pps, thresholdDp) {
+  const a = snapNearest(start, points, pps, thresholdDp);
+  const b = snapNearest(start + len, points, pps, thresholdDp);
+  if (!a.snapped && !b.snapped) return { start: start, snapped: false, at: null };
+  const da = a.snapped ? Math.abs(a.t - start) : Infinity;
+  const db = b.snapped ? Math.abs(b.t - (start + len)) : Infinity;
+  if (da <= db) return { start: a.t, snapped: true, at: a.t };
+  return { start: Math.max(0, b.t - len), snapped: true, at: b.t };
 }
 
 // A rough width check so the zoom can never go out of range.
