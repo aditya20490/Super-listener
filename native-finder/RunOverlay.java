@@ -4,20 +4,23 @@ import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.RadialGradient;
 import android.graphics.RectF;
 import android.graphics.Shader;
-import android.graphics.SweepGradient;
 import android.graphics.Typeface;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.view.animation.LinearInterpolator;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
 import android.widget.FrameLayout;
 
 import java.util.List;
@@ -25,8 +28,8 @@ import java.util.Random;
 
 /**
  * The screen you see while Music Finder downloads a song. The real website keeps working underneath, out of sight;
- * this shows what is happening instead: a glowing ring that fills step by step, a list of the steps that tick off
- * one by one, then the download itself, and a small celebration at the end.
+ * this shows what is happening instead: the hopping artist-icon loop (runloop.html, shown in a transparent WebView), a
+ * row of steps that tick off one by one, then the download itself, and a small celebration at the end.
  */
 final class RunOverlay extends FrameLayout {
 
@@ -41,11 +44,14 @@ final class RunOverlay extends FrameLayout {
             "Downloading your song",
     };
 
+    private static final int ICON_DP = 180; // size of the square the loop animation is shown in
+
     private final Activity activity;
     private final Runnable onStop;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final int total;
     private final AnimView anim;
+    private final WebView iconView;
     private final ValueAnimator ticker;
 
     private int phase = RUN;
@@ -86,6 +92,27 @@ final class RunOverlay extends FrameLayout {
         this.doneAt = new long[this.total];
         this.anim = new AnimView(a);
         addView(anim, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        // the loop animation: your HTML, shown as it is, on a see-through WebView that lets every touch pass through
+        iconView = new WebView(a) {
+            @Override
+            public boolean dispatchTouchEvent(MotionEvent ev) {
+                return false;
+            }
+        };
+        iconView.setBackgroundColor(Color.TRANSPARENT);
+        iconView.setVerticalScrollBarEnabled(false);
+        iconView.setHorizontalScrollBarEnabled(false);
+        iconView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        iconView.setFocusable(false);
+        iconView.setClickable(false);
+        iconView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        WebSettings ws = iconView.getSettings();
+        ws.setJavaScriptEnabled(true);
+        iconView.loadUrl("file:///android_asset/runloop.html");
+        int box = Math.round(ICON_DP * a.getResources().getDisplayMetrics().density);
+        FrameLayout.LayoutParams ilp = new FrameLayout.LayoutParams(box, box);
+        ilp.gravity = Gravity.TOP | Gravity.START;
+        addView(iconView, ilp);
         ticker = ValueAnimator.ofFloat(0f, 1f);
         ticker.setDuration(1000);
         ticker.setRepeatCount(ValueAnimator.INFINITE);
@@ -131,6 +158,7 @@ final class RunOverlay extends FrameLayout {
         if (phase == SUCCESS || phase == FAILED) return;
         phase = STOPPED;
         message = msg == null ? "Stopped." : msg;
+        syncIcon();
         anim.invalidate();
     }
 
@@ -141,6 +169,18 @@ final class RunOverlay extends FrameLayout {
             ticker.cancel();
         } catch (Exception ignored) {
         }
+        try {
+            iconView.stopLoading();
+            iconView.loadUrl("about:blank");
+            removeView(iconView);
+            iconView.destroy();
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** The loop animation only shows while the steps are running; the end badge takes over after that. */
+    private void syncIcon() {
+        iconView.post(() -> iconView.setVisibility(finished() ? View.INVISIBLE : View.VISIBLE));
     }
 
     // ---------------------------------------------------------------- the download itself
@@ -179,12 +219,14 @@ final class RunOverlay extends FrameLayout {
         completed = total;
         successAt = now;
         phase = SUCCESS;
+        syncIcon();
         anim.startBurst();
     }
 
     private void fail(String msg) {
         phase = FAILED;
         message = msg;
+        syncIcon();
     }
 
     private boolean finished() {
@@ -203,6 +245,10 @@ final class RunOverlay extends FrameLayout {
         }
         try {
             ticker.cancel();
+        } catch (Exception ignored) {
+        }
+        try {
+            iconView.onPause();
         } catch (Exception ignored) {
         }
         setVisibility(View.GONE);
@@ -293,9 +339,8 @@ final class RunOverlay extends FrameLayout {
         private final Random rnd = new Random(11);
         private final float d;
 
-        private Shader sweepShader, glowShader;
-        private float cx, cy, R;
-        private float progShown = 0f;
+        private Shader glowShader;
+        private float cx, cy, R; // cx, cy = middle of the loop animation, R = half of its square
         private long last = 0;
 
         // confetti
@@ -336,9 +381,16 @@ final class RunOverlay extends FrameLayout {
         @Override
         protected void onSizeChanged(int w, int h, int ow, int oh) {
             cx = w / 2f;
-            R = Math.min(w * 0.24f, h * 0.13f);
-            cy = Math.min(h * 0.27f, 64 * d + R + 40 * d);
-            sweepShader = new SweepGradient(cx, cy, new int[]{0xFF8B5CF6, 0xFF22D3EE, 0xFF8B5CF6}, null);
+            R = ICON_DP * d / 2f;
+            cy = 62 * d + 20 * d + R; // just under the title and the line below it
+            iconView.post(() -> {
+                int box = Math.round(ICON_DP * d);
+                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(box, box);
+                lp.gravity = Gravity.TOP | Gravity.START;
+                lp.leftMargin = Math.round(cx - box / 2f);
+                lp.topMargin = Math.round(cy - box / 2f);
+                iconView.setLayoutParams(lp);
+            });
             glowShader = new RadialGradient(0, 0, 1f, new int[]{0x668B5CF6, 0x00000000}, null, Shader.TileMode.CLAMP);
         }
 
@@ -349,7 +401,7 @@ final class RunOverlay extends FrameLayout {
         @Override
         protected void onDraw(Canvas c) {
             int W = getWidth(), H = getHeight();
-            if (W == 0 || H == 0 || sweepShader == null) return;
+            if (W == 0 || H == 0 || glowShader == null) return;
             long nowMs = SystemClock.uptimeMillis();
             float t = nowMs / 1000f;
             float dt = last == 0 ? 0.016f : Math.min(0.05f, (nowMs - last) / 1000f);
@@ -361,9 +413,9 @@ final class RunOverlay extends FrameLayout {
             boolean ok = phase == SUCCESS;
             boolean bad = phase == FAILED || phase == STOPPED;
 
-            // glow behind the ring
+            // glow behind the loop animation
             float pulse = 1f + 0.08f * (float) Math.sin(t * 2.4f);
-            float gr = R * 2.0f * pulse;
+            float gr = R * 2.2f * pulse;
             c.save();
             c.translate(cx, cy);
             c.scale(gr, gr);
@@ -381,53 +433,13 @@ final class RunOverlay extends FrameLayout {
                         p.setStyle(Paint.Style.STROKE);
                         p.setStrokeWidth(3 * d);
                         p.setColor(((int) ((1f - q) * 140) << 24) | 0x34D399);
-                        c.drawCircle(cx, cy, R + q * R * 1.6f, p);
+                        c.drawCircle(cx, cy, R * 0.62f + q * R * 1.0f, p);
                     }
                 }
             }
 
-            // progress
-            float target;
-            if (ok) target = 1f;
-            else if (phase == DOWNLOADING && dlFraction >= 0) target = (total - 1 + 0.15f + 0.85f * dlFraction) / total;
-            else target = (Math.min(completed, total - 1) + (finished() ? 0f : 0.45f)) / total;
-            if (bad) target = Math.max(0.05f, progShown);
-            progShown += (target - progShown) * Math.min(1f, dt * 4f);
-
-            // the ring
-            float sw = 9 * d;
-            p.setStyle(Paint.Style.STROKE);
-            p.setStrokeWidth(sw);
-            p.setStrokeCap(Paint.Cap.ROUND);
-            p.setColor(0xFF2A2347);
-            c.drawCircle(cx, cy, R, p);
-            r.set(cx - R, cy - R, cx + R, cy + R);
-            if (progShown > 0.004f) {
-                c.save();
-                c.rotate(-90, cx, cy);
-                if (bad) p.setColor(0xFFFB7185);
-                else p.setShader(sweepShader);
-                c.drawArc(r, 0, Math.min(360f, progShown * 360f), false, p);
-                p.setShader(null);
-                c.restore();
-            }
-            if (!finished() && !ok) {
-                // a bright spark running around the ring
-                p.setColor(0xE6FFFFFF);
-                c.drawArc(r, (t * 230f) % 360f - 90f, 26f, false, p);
-                // orbiting dots
-                p.setStyle(Paint.Style.FILL);
-                for (int k = 0; k < 3; k++) {
-                    float a = t * 1.5f + k * 2.094f;
-                    float rr = R + 20 * d;
-                    p.setColor(((int) ((0.9f - 0.25f * k) * 255) << 24) | (k == 1 ? 0x22D3EE : 0x8B5CF6));
-                    c.drawCircle(cx + (float) Math.cos(a) * rr, cy + (float) Math.sin(a) * rr, (4.2f - k * 0.9f) * d, p);
-                }
-            }
-            p.setStrokeCap(Paint.Cap.BUTT);
-
-            // the middle of the ring
-            drawCenter(c, t, nowMs, ok, bad);
+            // the end badge (tick or cross) where the loop animation was
+            drawCenter(c, nowMs, ok, bad);
 
             // title
             p.setStyle(Paint.Style.FILL);
@@ -475,17 +487,20 @@ final class RunOverlay extends FrameLayout {
             c.drawText(out, x, y, p);
         }
 
-        private void drawCenter(Canvas c, float t, long nowMs, boolean ok, boolean bad) {
+        private void drawCenter(Canvas c, long nowMs, boolean ok, boolean bad) {
+            if (!ok && !bad) return; // while running, the loop animation is shown here
+            float rb = R * 0.62f;
             p.setStyle(Paint.Style.FILL);
-            p.setTextAlign(Paint.Align.CENTER);
+            p.setColor(ok ? 0xFF8B5CF6 : 0xFF3B1F3A);
+            c.drawCircle(cx, cy, rb, p);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeCap(Paint.Cap.ROUND);
             if (ok) {
                 float q = Math.min(1f, (nowMs - successAt) / 650f);
-                float ax = cx - R * 0.34f, ay = cy + R * 0.02f;
-                float bx = cx - R * 0.10f, by = cy + R * 0.28f;
-                float ex = cx + R * 0.38f, ey = cy - R * 0.26f;
-                p.setStyle(Paint.Style.STROKE);
-                p.setStrokeWidth(R * 0.15f);
-                p.setStrokeCap(Paint.Cap.ROUND);
+                float ax = cx - rb * 0.40f, ay = cy + rb * 0.02f;
+                float bx = cx - rb * 0.12f, by = cy + rb * 0.30f;
+                float ex = cx + rb * 0.42f, ey = cy - rb * 0.28f;
+                p.setStrokeWidth(rb * 0.17f);
                 p.setColor(0xFFFFFFFF);
                 if (q < 0.4f) {
                     float u = q / 0.4f;
@@ -495,83 +510,45 @@ final class RunOverlay extends FrameLayout {
                     c.drawLine(ax, ay, bx, by, p);
                     c.drawLine(bx, by, bx + (ex - bx) * u, by + (ey - by) * u, p);
                 }
-                p.setStrokeCap(Paint.Cap.BUTT);
-                return;
-            }
-            if (bad) {
-                p.setStyle(Paint.Style.STROKE);
-                p.setStrokeWidth(R * 0.14f);
-                p.setStrokeCap(Paint.Cap.ROUND);
+            } else {
+                p.setStrokeWidth(rb * 0.16f);
                 p.setColor(0xFFFB7185);
-                c.drawLine(cx - R * 0.28f, cy - R * 0.28f, cx + R * 0.28f, cy + R * 0.28f, p);
-                c.drawLine(cx + R * 0.28f, cy - R * 0.28f, cx - R * 0.28f, cy + R * 0.28f, p);
-                p.setStrokeCap(Paint.Cap.BUTT);
-                return;
+                c.drawLine(cx - rb * 0.32f, cy - rb * 0.32f, cx + rb * 0.32f, cy + rb * 0.32f, p);
+                c.drawLine(cx + rb * 0.32f, cy - rb * 0.32f, cx - rb * 0.32f, cy + rb * 0.32f, p);
             }
-            p.setColor(0xFFFFFFFF);
-            p.setTypeface(Typeface.DEFAULT_BOLD);
-            if (phase == DOWNLOADING && completed >= total - 1 && allStepsAt > 0) {
-                if (dlFraction >= 0) {
-                    p.setTextSize(R * 0.62f);
-                    c.drawText(Math.round(dlFraction * 100) + "%", cx, cy + R * 0.2f, p);
-                    p.setTypeface(Typeface.DEFAULT);
-                    p.setTextSize(R * 0.2f);
-                    p.setColor(0xFF9B93B8);
-                    c.drawText("downloading", cx, cy + R * 0.52f, p);
-                } else {
-                    // bouncing dots while the size is not known yet
-                    for (int k = 0; k < 3; k++) {
-                        float b = (float) Math.abs(Math.sin(t * 4f - k * 0.55f));
-                        p.setColor(0xFFFFFFFF);
-                        c.drawCircle(cx + (k - 1) * R * 0.3f, cy - b * R * 0.2f, R * 0.09f, p);
-                    }
-                }
-                return;
-            }
-            float age = (nowMs - activeAt) / 1000f;
-            float pop = 1f + 0.35f * (float) Math.exp(-age * 7f) * (float) Math.cos(age * 14f);
-            p.setTextSize(R * 0.78f * pop);
-            c.drawText(String.valueOf(Math.min(total, active + 1)), cx, cy + R * 0.24f * pop, p);
-            p.setTypeface(Typeface.DEFAULT);
-            p.setTextSize(R * 0.22f);
-            p.setColor(0xFF9B93B8);
-            c.drawText("of " + total, cx, cy + R * 0.58f, p);
+            p.setStrokeCap(Paint.Cap.BUTT);
         }
 
+        // the steps now run left to right in one row; the running step's name is written under the row
         private void drawSteps(Canvas c, int W, int H, float t, long nowMs, boolean ok) {
-            float top = cy + R + 58 * d;
-            float avail = H - top - 110 * d;
-            float rowH = Math.max(34 * d, Math.min(54 * d, avail / total));
-            float x0 = W * 0.13f;
             float cr = 12 * d;
+            float margin = 32 * d;
+            float left = margin + cr, right = W - margin - cr;
+            float btnTop = H - 38 * d - 24 * d;
+            float iconBottom = cy + R;
+            float yc = Math.max(iconBottom + 44 * d, iconBottom + (btnTop - iconBottom) / 2f - 40 * d);
+            int ai = Math.min(active, total - 1);
             for (int i = 0; i < total; i++) {
-                float yc = top + rowH * i + rowH / 2f;
+                float xc = total == 1 ? W / 2f : left + (right - left) * i / (total - 1);
                 boolean done = ok || i < completed;
-                boolean act = !ok && !finished() && i == Math.min(active, total - 1) && !done;
+                boolean act = !ok && !finished() && i == ai && !done;
                 if (phase == DOWNLOADING && i == total - 1 && !ok) {
                     done = false;
                     act = true;
                 }
-                // the line down to the next step
+                // the line across to the next step
                 if (i < total - 1) {
+                    float nx = left + (right - left) * (i + 1) / (total - 1);
+                    float x1 = xc + cr + 3 * d, x2 = nx - cr - 3 * d;
                     p.setStyle(Paint.Style.STROKE);
                     p.setStrokeWidth(3 * d);
                     p.setColor(0xFF2A2347);
-                    c.drawLine(x0, yc + cr + 3 * d, x0, yc + rowH - cr - 3 * d, p);
+                    c.drawLine(x1, yc, x2, yc, p);
                     if (done && doneAt[i] > 0) {
                         float q = ease(Math.min(1f, Math.max(0f, (nowMs - doneAt[i]) / 450f)));
                         p.setColor(0xFF8B5CF6);
-                        float y1 = yc + cr + 3 * d, y2 = yc + rowH - cr - 3 * d;
-                        c.drawLine(x0, y1, x0, y1 + (y2 - y1) * q, p);
+                        c.drawLine(x1, yc, x1 + (x2 - x1) * q, yc, p);
                     }
-                }
-                // highlight behind the running step
-                if (act) {
-                    float a = 0.10f + 0.06f * (float) Math.sin(t * 3f);
-                    p.setStyle(Paint.Style.FILL);
-                    p.setColor(((int) (a * 255) << 24) | 0x8B5CF6);
-                    r.set(x0 - cr - 10 * d, yc - rowH / 2f + 3 * d, W - 16 * d, yc + rowH / 2f - 3 * d);
-                    c.drawRoundRect(r, 14 * d, 14 * d, p);
                 }
                 // the marker
                 if (done) {
@@ -579,66 +556,72 @@ final class RunOverlay extends FrameLayout {
                     float s = age < 0.4f ? 1f + 0.45f * (float) Math.sin(age / 0.4f * Math.PI) * (1f - age / 0.4f) : 1f;
                     p.setStyle(Paint.Style.FILL);
                     p.setColor(0xFF8B5CF6);
-                    c.drawCircle(x0, yc, cr * s, p);
+                    c.drawCircle(xc, yc, cr * s, p);
                     p.setStyle(Paint.Style.STROKE);
                     p.setStrokeWidth(2.6f * d);
                     p.setStrokeCap(Paint.Cap.ROUND);
                     p.setColor(0xFFFFFFFF);
-                    c.drawLine(x0 - 5 * d * s, yc + 0.5f * d, x0 - 1.5f * d * s, yc + 4 * d * s, p);
-                    c.drawLine(x0 - 1.5f * d * s, yc + 4 * d * s, x0 + 5.5f * d * s, yc - 4 * d * s, p);
+                    c.drawLine(xc - 5 * d * s, yc + 0.5f * d, xc - 1.5f * d * s, yc + 4 * d * s, p);
+                    c.drawLine(xc - 1.5f * d * s, yc + 4 * d * s, xc + 5.5f * d * s, yc - 4 * d * s, p);
                     p.setStrokeCap(Paint.Cap.BUTT);
                 } else if (act) {
                     p.setStyle(Paint.Style.STROKE);
                     p.setStrokeWidth(3 * d);
                     p.setColor(0xFF4C3F86);
-                    c.drawCircle(x0, yc, cr, p);
-                    r.set(x0 - cr, yc - cr, x0 + cr, yc + cr);
+                    c.drawCircle(xc, yc, cr, p);
+                    r.set(xc - cr, yc - cr, xc + cr, yc + cr);
                     p.setColor(0xFF22D3EE);
                     p.setStrokeCap(Paint.Cap.ROUND);
                     c.drawArc(r, (t * 360f) % 360f, 110f, false, p);
                     p.setStrokeCap(Paint.Cap.BUTT);
                     p.setStyle(Paint.Style.FILL);
                     p.setColor(0xFFFFFFFF);
-                    c.drawCircle(x0, yc, (3.2f + 1.2f * (float) Math.sin(t * 5f)) * d, p);
+                    c.drawCircle(xc, yc, (3.2f + 1.2f * (float) Math.sin(t * 5f)) * d, p);
                 } else {
                     p.setStyle(Paint.Style.STROKE);
                     p.setStrokeWidth(2 * d);
                     p.setColor(0xFF3A3358);
-                    c.drawCircle(x0, yc, cr, p);
+                    c.drawCircle(xc, yc, cr, p);
                 }
-                // the words
+            }
+            // the running step's name, in a soft box under the row
+            if (!finished()) {
+                float top = yc + cr + 18 * d;
+                float a = 0.10f + 0.06f * (float) Math.sin(t * 3f);
                 p.setStyle(Paint.Style.FILL);
-                p.setTextAlign(Paint.Align.LEFT);
+                p.setColor(((int) (a * 255) << 24) | 0x8B5CF6);
+                r.set(16 * d, top, W - 16 * d, top + 56 * d);
+                c.drawRoundRect(r, 14 * d, 14 * d, p);
+
+                String label = ai < LABELS.length && total == LABELS.length ? LABELS[ai] : "Step " + (ai + 1);
+                int dots = 1 + (int) ((t * 2.5f) % 3);
+                label = label + "...".substring(0, dots);
+                p.setTextAlign(Paint.Align.CENTER);
+                p.setTypeface(Typeface.DEFAULT_BOLD);
                 p.setTextSize(15 * d);
-                String label = i < LABELS.length && total == LABELS.length ? LABELS[i] : "Step " + (i + 1);
-                if (act) {
-                    int dots = 1 + (int) ((t * 2.5f) % 3);
-                    label = label + "...".substring(0, dots);
-                    p.setTypeface(Typeface.DEFAULT_BOLD);
-                    p.setColor(0xFFFFFFFF);
-                } else if (done) {
-                    p.setTypeface(Typeface.DEFAULT);
-                    p.setColor(0xFFCFC8EE);
-                } else {
-                    p.setTypeface(Typeface.DEFAULT);
-                    p.setColor(0xFF6F688F);
-                }
-                c.drawText(label, x0 + cr + 16 * d, yc + 5 * d, p);
+                p.setColor(0xFFFFFFFF);
+                drawFit(c, label, W / 2f, top + 24 * d, W - 56 * d);
+                p.setTypeface(Typeface.DEFAULT);
+                p.setTextSize(12 * d);
+                p.setColor(0xFF9B93B8);
+                String small = phase == DOWNLOADING && dlFraction >= 0
+                        ? Math.round(dlFraction * 100) + "% downloaded"
+                        : "Step " + (ai + 1) + " of " + total;
+                c.drawText(small, W / 2f, top + 43 * d, p);
             }
             p.setTextAlign(Paint.Align.CENTER);
         }
 
         private void drawButtons(Canvas c, int W, int H) {
-            float bh = 48 * d;
-            float by = H - bh - 20 * d;
-            float side = 24 * d;
-            btnMain.set(side, by, W - side, by + bh);
+            float bw = 112 * d, bh = 38 * d;
+            float by = H - bh - 24 * d;
+            btnMain.set((W - bw) / 2f, by, (W + bw) / 2f, by + bh);
             p.setStyle(Paint.Style.FILL);
             p.setColor(finished() ? (phase == SUCCESS ? 0xFF8B5CF6 : 0xFF3A2F63) : 0xFF3B1F3A);
             c.drawRoundRect(btnMain, bh / 2f, bh / 2f, p);
             p.setTextAlign(Paint.Align.CENTER);
             p.setTypeface(Typeface.DEFAULT_BOLD);
-            p.setTextSize(15 * d);
+            p.setTextSize(14 * d);
             p.setColor(finished() ? 0xFFFFFFFF : 0xFFFF9FB0);
             c.drawText(finished() ? (phase == SUCCESS ? "Done" : "Close") : "Stop", btnMain.centerX(), btnMain.centerY() + 5 * d, p);
         }
@@ -700,7 +683,9 @@ final class RunOverlay extends FrameLayout {
                 }
                 float x = e.getX(), y = e.getY();
                 // a button only reacts to a real tap, not to the end of a long stroke
-                if (travel < 24 * d && btnMain.contains(downX, downY) && btnMain.contains(x, y)) {
+                float slop = 10 * d; // the button is small, so the tap area is a little bigger than it looks
+                if (travel < 24 * d && downX >= btnMain.left - slop && downX <= btnMain.right + slop && downY >= btnMain.top - slop && downY <= btnMain.bottom + slop
+                        && x >= btnMain.left - slop && x <= btnMain.right + slop && y >= btnMain.top - slop && y <= btnMain.bottom + slop) {
                     if (finished()) activity.finish();
                     else if (onStop != null) onStop.run();
                 }
