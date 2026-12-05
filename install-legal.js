@@ -241,7 +241,7 @@ install();
 `,
   updater: String.raw`// Update check for apps that are installed from a website, not from a store.
 // It asks GitHub for the newest release of this app. If it is newer, the user can download it and install over the old one.
-import { Linking } from 'react-native';
+import { Linking, Platform } from 'react-native';
 import { BUILD, REPO } from './buildInfo';
 
 let AS = null;
@@ -250,6 +250,23 @@ try {
   AS = mod.default || mod;
 } catch (e) {
   AS = null;
+}
+
+let FS = null;
+try {
+  FS = require('expo-file-system/legacy');
+} catch (e) {
+  try {
+    FS = require('expo-file-system');
+  } catch (e2) {
+    FS = null;
+  }
+}
+let Launcher = null;
+try {
+  Launcher = require('expo-intent-launcher');
+} catch (e) {
+  Launcher = null;
 }
 
 export const APK_URL = 'https://github.com/' + REPO + '/releases/latest/download/MusicPlus.apk';
@@ -276,7 +293,70 @@ export async function checkForUpdate() {
     latest,
     available: latest > BUILD,
     url: apk && apk.browser_download_url ? apk.browser_download_url : APK_URL,
+    size: apk && apk.size ? apk.size : 0,
   };
+}
+
+// ---------- download inside the app, then hand the file to Android's installer (Update / Cancel screen) ----------
+const APK_NAME = 'MusicPlus-update.apk';
+let running = null;
+let cancelled = false;
+
+export function inAppInstallPossible() {
+  return !!(Platform.OS === 'android' && FS && FS.createDownloadResumable && FS.getContentUriAsync && Launcher && Launcher.startActivityAsync);
+}
+
+function apkPath() {
+  return FS.cacheDirectory + APK_NAME;
+}
+
+export async function removeDownloaded() {
+  try {
+    if (FS) await FS.deleteAsync(apkPath(), { idempotent: true });
+  } catch (e) {}
+}
+
+export async function downloadInApp(res, onProgress) {
+  cancelled = false;
+  await removeDownloaded();
+  const known = res.size || 0;
+  running = FS.createDownloadResumable(res.url, apkPath(), {}, (p) => {
+    const total = p.totalBytesExpectedToWrite > 0 ? p.totalBytesExpectedToWrite : known;
+    if (onProgress) onProgress(p.totalBytesWritten, total);
+  });
+  let r = null;
+  try {
+    r = await running.downloadAsync();
+  } catch (e) {
+    if (cancelled) throw new Error('cancelled');
+    throw e;
+  } finally {
+    running = null;
+  }
+  if (cancelled) throw new Error('cancelled');
+  if (!r || (r.status && r.status >= 400)) throw new Error('The download failed. Check your internet and try again.');
+  const info = await FS.getInfoAsync(apkPath());
+  if (!info || !info.exists || (known && info.size < known * 0.98)) throw new Error('The download did not finish. Try again.');
+  return apkPath();
+}
+
+export async function cancelDownload() {
+  cancelled = true;
+  try {
+    if (running) await running.pauseAsync();
+  } catch (e) {}
+  running = null;
+  await removeDownloaded();
+}
+
+// Opens Android's install screen for the downloaded file. The first time, Android asks to allow Music Plus to install apps.
+export async function installDownloaded() {
+  const uri = await FS.getContentUriAsync(apkPath());
+  await Launcher.startActivityAsync('android.intent.action.VIEW', {
+    data: uri,
+    flags: 1,
+    type: 'application/vnd.android.package-archive',
+  });
 }
 
 export function downloadUpdate(url) {
@@ -487,13 +567,7 @@ export default function AboutScreen() {
       setMounted(true);
     });
     const timer = setTimeout(() => {
-      Upd.autoCheck((res) => {
-        Alert.alert('Update available', 'A newer version of Music Plus is ready (build ' + res.latest + ', you have build ' + BUILD + ').', [
-          { text: 'Later', style: 'cancel' },
-          { text: 'Skip this one', onPress: () => Upd.skipVersion(res.latest) },
-          { text: 'Download', onPress: () => Upd.downloadUpdate(res.url).catch(() => {}) },
-        ]);
-      });
+      Upd.autoCheck((res) => DeviceEventEmitter.emit('showUpdate', res));
     }, 6000);
     return () => {
       sub.remove();
@@ -567,10 +641,7 @@ export default function AboutScreen() {
       const res = await Upd.checkForUpdate();
       if (res.available) {
         setMsg('Build ' + res.latest + ' available');
-        Alert.alert('Update available', 'Build ' + res.latest + ' is ready. Download it, open the file and tap Install. Your music and settings stay.', [
-          { text: 'Not now', style: 'cancel' },
-          { text: 'Download', onPress: () => Upd.downloadUpdate(res.url).catch(() => {}) },
-        ]);
+        DeviceEventEmitter.emit('showUpdate', res);
       } else {
         setMsg('Up to date');
       }
@@ -785,6 +856,161 @@ export default function AboutScreen() {
   );
 }
 `,
+  UpdatePrompt: String.raw`// The update pop-up: "Update available" -> downloads inside the app with a progress bar -> Android's own Update / Cancel screen.
+import React, { useEffect, useRef, useState } from 'react';
+import { View, Text, Modal, Pressable, StyleSheet, DeviceEventEmitter } from 'react-native';
+import { useAppTheme } from './Tools';
+import { BUILD } from './buildInfo';
+import * as Upd from './updater';
+
+const mb = (n) => Math.round(n / 1048576) + ' MB';
+
+function Button({ t, label, onPress, main }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => ({
+        flex: 1,
+        height: 46,
+        borderRadius: 14,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: main ? t.accent : t.track,
+        opacity: pressed ? 0.75 : 1,
+      })}
+    >
+      <Text style={{ color: main ? t.onAccent : t.text, fontSize: 15, fontWeight: '800' }}>{label}</Text>
+    </Pressable>
+  );
+}
+
+export default function UpdatePrompt() {
+  const [res, setRes] = useState(null);
+  const [state, setState] = useState('ask'); // ask | downloading | ready | error
+  const [done, setDone] = useState(0);
+  const [total, setTotal] = useState(0);
+  const [err, setErr] = useState('');
+  const t = useAppTheme(!!res);
+  const lastTick = useRef(0);
+
+  useEffect(() => {
+    // an update file left over from an earlier update is no longer needed
+    Upd.removeDownloaded();
+    const sub = DeviceEventEmitter.addListener('showUpdate', (r) => {
+      setRes(r);
+      setState('ask');
+      setDone(0);
+      setTotal(r && r.size ? r.size : 0);
+      setErr('');
+    });
+    return () => sub.remove();
+  }, []);
+
+  if (!res) return null;
+
+  const close = () => setRes(null);
+
+  const openInstaller = async () => {
+    try {
+      await Upd.installDownloaded();
+      setState('ready');
+    } catch (e) {
+      setErr(e && e.message ? e.message : 'Could not open the installer.');
+      setState('error');
+    }
+  };
+
+  const start = async () => {
+    if (!Upd.inAppInstallPossible()) {
+      Upd.downloadUpdate(res.url).catch(() => {});
+      close();
+      return;
+    }
+    setState('downloading');
+    setDone(0);
+    try {
+      await Upd.downloadInApp(res, (d, tot) => {
+        const now = Date.now();
+        if (now - lastTick.current < 250) return;
+        lastTick.current = now;
+        setDone(d);
+        if (tot) setTotal(tot);
+      });
+      setDone(total || done);
+      await openInstaller();
+    } catch (e) {
+      if (e && e.message === 'cancelled') return;
+      setErr(e && e.message ? e.message : 'The download failed.');
+      setState('error');
+    }
+  };
+
+  const cancel = async () => {
+    await Upd.cancelDownload();
+    close();
+  };
+
+  const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
+
+  let title = 'Update available';
+  let body = 'Build ' + res.latest + ' is ready' + (res.size ? ' (' + mb(res.size) + ')' : '') + '. You have build ' + BUILD + '. Your music and settings stay.';
+  if (state === 'downloading') {
+    title = 'Downloading update';
+    body = total > 0 ? mb(done) + ' of ' + mb(total) + '  ·  ' + pct + '%' : mb(done) + ' downloaded';
+  } else if (state === 'ready') {
+    title = 'Ready to install';
+    body = 'Tap Update on the Android screen. If it did not open, tap Install now.';
+  } else if (state === 'error') {
+    title = 'Could not update';
+    body = err;
+  }
+
+  return (
+    <Modal visible transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={() => (state === 'downloading' ? null : close())}>
+      <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center', padding: 28 }}>
+        <View style={{ width: '100%', maxWidth: 380, backgroundColor: t.card, borderRadius: 22, padding: 20 }}>
+          <Text style={{ color: t.text, fontSize: 19, fontWeight: '800' }}>{title}</Text>
+          <Text style={{ color: t.muted, fontSize: 14.5, lineHeight: 21, marginTop: 8 }}>{body}</Text>
+
+          {state === 'downloading' ? (
+            <View>
+              <View style={{ height: 8, borderRadius: 4, backgroundColor: t.track, marginTop: 16, overflow: 'hidden' }}>
+                <View style={{ height: 8, width: pct + '%', backgroundColor: t.accent, borderRadius: 4 }} />
+              </View>
+              <Text style={{ color: t.muted, fontSize: 12.5, marginTop: 10 }}>Keep Music Plus open until it finishes.</Text>
+            </View>
+          ) : null}
+
+          <View style={{ flexDirection: 'row', marginTop: 20 }}>
+            {state === 'ask' ? (
+              <>
+                <Button t={t} label="Later" onPress={close} />
+                <View style={{ width: 10 }} />
+                <Button t={t} main label="Update" onPress={start} />
+              </>
+            ) : null}
+            {state === 'downloading' ? <Button t={t} label="Cancel" onPress={cancel} /> : null}
+            {state === 'ready' ? (
+              <>
+                <Button t={t} label="Close" onPress={close} />
+                <View style={{ width: 10 }} />
+                <Button t={t} main label="Install now" onPress={openInstaller} />
+              </>
+            ) : null}
+            {state === 'error' ? (
+              <>
+                <Button t={t} label="Close" onPress={close} />
+                <View style={{ width: 10 }} />
+                <Button t={t} main label="Try again" onPress={start} />
+              </>
+            ) : null}
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+`,
   CrashProvider: String.raw`package com.mymusic.player
 
 import android.content.ContentProvider
@@ -909,7 +1135,7 @@ function patch(file, steps) {
 
 function modeJs() {
   // 1) the new files
-  for (const name of ['legalData', 'crashLog', 'crashBoot', 'updater', 'AboutScreen']) {
+  for (const name of ['legalData', 'crashLog', 'crashBoot', 'updater', 'AboutScreen', 'UpdatePrompt']) {
     write('src/tools/' + name + '.js', FILES[name]);
   }
   const run = parseInt(process.env.GITHUB_RUN_NUMBER || '0', 10) || 0;
@@ -924,6 +1150,8 @@ function modeJs() {
     { done: 'crashBoot', anchor: "import React, { useEffect, useRef, useState } from 'react';", add: "import './src/tools/crashBoot';\n", where: 'before' },
     { done: 'import AboutScreen', anchor: "import MkaScreen from './src/tools/MkaScreen';", add: "\nimport AboutScreen from './src/tools/AboutScreen';" },
     { done: '<AboutScreen />', anchor: '<MkaScreen />', add: '\n        <AboutScreen />' },
+    { done: 'import UpdatePrompt', anchor: "import AboutScreen from './src/tools/AboutScreen';", add: "\nimport UpdatePrompt from './src/tools/UpdatePrompt';" },
+    { done: '<UpdatePrompt />', anchor: '<AboutScreen />', add: '\n        <UpdatePrompt />' },
   ]);
 
   // 3) the entry: at the very end of Settings. If Settings cannot be patched, fall back to the hamburger menu.
