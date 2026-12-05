@@ -304,12 +304,30 @@ export async function autoCheck(onFound) {
   } catch (e) {}
 }
 `,
-  AboutScreen: String.raw`// Menu > About & Legal: version, update check, privacy policy, open-source licenses, Voice Cloner rules, crash reports.
+  AboutScreen: String.raw`// Settings > About & Legal: version, update check, backup, privacy policy, Voice Cloner rules, licenses, crash reports.
+// Looks and moves like Settings: slides in from the right, swipe from the left edge (or the back button) to go back.
 // It also starts the crash log and the quiet daily update check when the app opens.
-import React, { useEffect, useState } from 'react';
-import { View, Text, Modal, TouchableOpacity, ScrollView, DeviceEventEmitter, Alert, Linking, Share, NativeModules } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  View,
+  Text,
+  Modal,
+  Animated,
+  Easing,
+  PanResponder,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  DeviceEventEmitter,
+  Alert,
+  Linking,
+  Share,
+  NativeModules,
+  useWindowDimensions,
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Screen, useAppTheme, Btn } from './Tools';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useAppTheme } from './Tools';
 import { BUILD, REPO } from './buildInfo';
 import * as Crash from './crashLog';
 import * as Upd from './updater';
@@ -318,6 +336,7 @@ import * as Persist from './persist';
 import { FileSystem as FS, saveFile } from './saver';
 import { PRIVACY, PRIVACY_UPDATED, LICENSES, VOICE_RULES } from './legalData';
 
+const EASE = Easing.bezier(0.2, 0.9, 0.25, 1);
 const PS = NativeModules ? NativeModules.PersistentStore : null;
 let Picker = null;
 try {
@@ -329,28 +348,20 @@ const STATS_FILE = 'listening-stats.json';
 const HIST_FILE = 'listening-history.json';
 
 const kb = (n) => (n < 1024 ? n + ' B' : Math.round(n / 1024) + ' KB');
-const when = (ms) => {
-  if (!ms) return 'unknown';
-  const d = new Date(ms);
-  return d.getDate() + '/' + (d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + d.getHours() + ':' + (d.getMinutes() < 10 ? '0' : '') + d.getMinutes();
-};
 
 // What the automatic backup (the folder that should survive an uninstall) looks like right now.
 async function readBackupStatus() {
-  const out = { module: !!PS, available: false, path: '', statsBytes: 0, songs: 0, saved: 0, histBytes: 0 };
+  const out = { module: !!PS, available: false, statsBytes: 0, songs: 0, histBytes: 0 };
   if (!PS) return out;
   try {
     const i = await PS.info();
     out.available = !!(i && i.available);
-    out.path = (i && i.path) || '';
   } catch (e) {}
   try {
     const raw = await PS.read(STATS_FILE);
     if (raw) {
       out.statsBytes = raw.length;
-      const j = JSON.parse(raw);
-      out.songs = Object.keys(j.songs || {}).length;
-      out.saved = j.saved || 0;
+      out.songs = Object.keys(JSON.parse(raw).songs || {}).length;
     }
   } catch (e) {}
   try {
@@ -360,35 +371,121 @@ async function readBackupStatus() {
   return out;
 }
 
-function Card({ t, children }) {
-  return <View style={{ backgroundColor: t.card, borderRadius: 16, padding: 14, marginTop: 14 }}>{children}</View>;
-}
-
-function Head({ t, title, open, onPress }) {
+// ---------- building blocks (same look as Settings) ----------
+function Section({ t, title, children }) {
   return (
-    <TouchableOpacity activeOpacity={0.8} onPress={onPress} style={{ flexDirection: 'row', alignItems: 'center' }}>
-      <Text style={{ flex: 1, color: t.text, fontSize: 16, fontWeight: '800' }}>{title}</Text>
-      <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={20} color={t.muted} />
-    </TouchableOpacity>
+    <View>
+      {title ? (
+        <Text style={{ color: t.muted, fontSize: 12.5, fontWeight: '700', letterSpacing: 0.9, textTransform: 'uppercase', marginTop: 26, marginBottom: 8, marginLeft: 22 }}>
+          {title}
+        </Text>
+      ) : null}
+      <View style={{ marginHorizontal: 16, borderRadius: 18, backgroundColor: t.card, overflow: 'hidden' }}>{children}</View>
+    </View>
   );
 }
 
-function Para({ t, text }) {
-  return <Text style={{ color: t.text, fontSize: 13.5, lineHeight: 20, marginTop: 8 }}>{text}</Text>;
+function Row({ t, icon, tint, title, subtitle, value, onPress, chevron, last, disabled }) {
+  const body = (
+    <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 58, paddingVertical: 10, paddingLeft: 16, paddingRight: 14, opacity: disabled ? 0.4 : 1 }}>
+      {icon ? (
+        <View style={{ width: 32, height: 32, borderRadius: 9, backgroundColor: tint || t.accent, alignItems: 'center', justifyContent: 'center', marginRight: 14 }}>
+          <Ionicons name={icon} size={19} color="#FFFFFF" />
+        </View>
+      ) : null}
+      <View style={{ flex: 1 }}>
+        <Text style={{ color: t.text, fontSize: 16, fontWeight: '600' }} numberOfLines={1}>
+          {title}
+        </Text>
+        {subtitle ? (
+          <Text style={{ color: t.muted, fontSize: 12.5, lineHeight: 17, marginTop: 2 }} numberOfLines={2}>
+            {subtitle}
+          </Text>
+        ) : null}
+      </View>
+      {value !== undefined ? (
+        <Text style={{ color: t.muted, fontSize: 14.5, fontWeight: '600', marginLeft: 8 }} numberOfLines={1}>
+          {value}
+        </Text>
+      ) : null}
+      {chevron ? <Ionicons name="chevron-forward" size={18} color={t.muted} style={{ marginLeft: 6 }} /> : null}
+    </View>
+  );
+  const sep = !last ? <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: t.track, marginLeft: icon ? 62 : 16 }} /> : null;
+  if (!onPress || disabled) {
+    return (
+      <View>
+        {body}
+        {sep}
+      </View>
+    );
+  }
+  return (
+    <View>
+      <Pressable onPress={onPress} android_disableSound style={({ pressed }) => ({ backgroundColor: pressed ? t.track : 'transparent' })}>
+        {body}
+      </Pressable>
+      {sep}
+    </View>
+  );
+}
+
+function BackButton({ t, onPress }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      hitSlop={8}
+      style={({ pressed }) => ({ width: 40, height: 40, borderRadius: 20, backgroundColor: t.card, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}
+    >
+      <Ionicons name="chevron-back" size={22} color={t.text} />
+    </Pressable>
+  );
+}
+
+function Para({ t, text, strong }) {
+  return (
+    <Text style={{ color: strong ? t.text : t.muted, fontSize: strong ? 16 : 14.5, fontWeight: strong ? '700' : '400', lineHeight: strong ? 22 : 21, marginTop: strong ? 22 : 8, marginHorizontal: 22 }}>
+      {text}
+    </Text>
+  );
+}
+
+// the page body: reads the safe area of its own window
+function Frame({ children }) {
+  const insets = useSafeAreaInsets();
+  return children(insets);
 }
 
 export default function AboutScreen() {
-  const [open, setOpen] = useState(false);
-  const [sec, setSec] = useState(null);
+  const { width } = useWindowDimensions();
+  const [mounted, setMounted] = useState(false);
+  const [page, setPage] = useState(null);
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
   const [crashes, setCrashes] = useState({ total: 0 });
   const [bk, setBk] = useState(null);
-  const t = useAppTheme(open);
+  const t = useAppTheme(mounted);
+
+  const enter = useRef(new Animated.Value(0)).current;
+  const push = useRef(new Animated.Value(0)).current;
+  const scrollY = useRef(new Animated.Value(0)).current;
+  const closing = useRef(false);
+  const pageRef = useRef(null);
+  const widthRef = useRef(width);
+  widthRef.current = width;
 
   useEffect(() => {
     Crash.install();
-    const sub = DeviceEventEmitter.addListener('openAbout', () => setOpen(true));
+    const sub = DeviceEventEmitter.addListener('openAbout', () => {
+      closing.current = false;
+      enter.setValue(0);
+      push.setValue(0);
+      scrollY.setValue(0);
+      pageRef.current = null;
+      setPage(null);
+      setMsg('');
+      setMounted(true);
+    });
     const timer = setTimeout(() => {
       Upd.autoCheck((res) => {
         Alert.alert('Update available', 'A newer version of Music Plus is ready (build ' + res.latest + ', you have build ' + BUILD + ').', [
@@ -405,40 +502,82 @@ export default function AboutScreen() {
   }, []);
 
   useEffect(() => {
-    if (open) {
-      Crash.summary().then(setCrashes).catch(() => {});
-      readBackupStatus().then(setBk).catch(() => {});
-    }
-  }, [open]);
+    if (!mounted) return;
+    Animated.timing(enter, { toValue: 1, duration: 280, easing: EASE, useNativeDriver: true }).start();
+    Crash.summary().then(setCrashes).catch(() => {});
+    readBackupStatus().then(setBk).catch(() => {});
+  }, [mounted]);
 
-  const close = () => setOpen(false);
-  const toggle = (k) => setSec(sec === k ? null : k);
+  const closeAll = () => {
+    if (closing.current) return;
+    closing.current = true;
+    Animated.timing(enter, { toValue: 0, duration: 230, easing: EASE, useNativeDriver: true }).start(() => {
+      closing.current = false;
+      setMounted(false);
+    });
+  };
+  const openPage = (k) => {
+    pageRef.current = k;
+    setPage(k);
+    Animated.timing(push, { toValue: 1, duration: 300, easing: EASE, useNativeDriver: true }).start();
+  };
+  const closePage = () => {
+    pageRef.current = null;
+    Animated.timing(push, { toValue: 0, duration: 260, easing: EASE, useNativeDriver: true }).start(() => setPage(null));
+  };
+  const goBack = () => {
+    if (pageRef.current) closePage();
+    else closeAll();
+  };
+  const goBackRef = useRef(goBack);
+  goBackRef.current = goBack;
+  const springBack = () => {
+    if (pageRef.current) Animated.spring(push, { toValue: 1, useNativeDriver: true, bounciness: 0 }).start();
+    else Animated.spring(enter, { toValue: 1, useNativeDriver: true, bounciness: 0 }).start();
+  };
 
+  // swipe in from the left edge = back
+  const pan = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: (e, g) => g.dx > 4 && Math.abs(g.dx) > Math.abs(g.dy),
+      onPanResponderGrant: () => {
+        enter.stopAnimation();
+        push.stopAnimation();
+      },
+      onPanResponderMove: (e, g) => {
+        const f = Math.max(0, Math.min(1, g.dx / widthRef.current));
+        if (pageRef.current) push.setValue(1 - f);
+        else enter.setValue(1 - f);
+      },
+      onPanResponderRelease: (e, g) => {
+        if (g.dx / widthRef.current > 0.3 || g.vx > 0.6) goBackRef.current();
+        else springBack();
+      },
+      onPanResponderTerminate: springBack,
+    })
+  ).current;
+
+  // ---------- actions ----------
   const check = async () => {
+    if (busy) return;
     setBusy(true);
     setMsg('Checking…');
     try {
       const res = await Upd.checkForUpdate();
       if (res.available) {
-        setMsg('Build ' + res.latest + ' is available (you have build ' + res.current + ').');
+        setMsg('Build ' + res.latest + ' available');
         Alert.alert('Update available', 'Build ' + res.latest + ' is ready. Download it, open the file and tap Install. Your music and settings stay.', [
           { text: 'Not now', style: 'cancel' },
           { text: 'Download', onPress: () => Upd.downloadUpdate(res.url).catch(() => {}) },
         ]);
       } else {
-        setMsg('You have the newest version (build ' + res.current + ').');
+        setMsg('Up to date');
       }
     } catch (e) {
-      setMsg(e && e.message ? e.message : 'Could not check for updates.');
+      setMsg(e && e.message ? e.message : 'Could not check');
     }
     setBusy(false);
-  };
-
-  const shareCrash = async () => {
-    try {
-      const report = await Crash.getReport();
-      await Share.share({ message: report, title: 'Music Plus crash report' });
-    } catch (e) {}
   };
 
   const saveBackupFile = async () => {
@@ -459,7 +598,7 @@ export default function AboutScreen() {
       const p = FS.cacheDirectory + name;
       await FS.writeAsStringAsync(p, bundle);
       await saveFile(p, name, 'application/json', false);
-      Alert.alert('Backup saved', 'It is in your Downloads folder, inside "Music Plus", named ' + name + '. Copy it to Google Drive so it is safe even if you wipe the phone.');
+      Alert.alert('Backup saved', 'It is in Downloads, inside "Music Plus", named ' + name + '. Copy it to Google Drive so it is safe.');
     } catch (e) {
       Alert.alert('Could not save the backup', e && e.message ? e.message : 'Something went wrong.');
     }
@@ -473,7 +612,7 @@ export default function AboutScreen() {
       const raw = await FS.readAsStringAsync(r.assets[0].uri);
       const j = JSON.parse(raw);
       if (!j || j.app !== 'Music Plus' || j.kind !== 'backup') throw new Error('That is not a Music Plus backup file.');
-      Alert.alert('Restore this backup?', 'Your listening statistics and play counts are added back (the bigger number wins, nothing is lost). Open the app again afterwards so the playlists pick them up.', [
+      Alert.alert('Restore this backup?', 'Your listening statistics and play counts are added back. Nothing is lost.', [
         { text: 'Cancel', style: 'cancel' },
         {
           text: 'Restore',
@@ -495,106 +634,153 @@ export default function AboutScreen() {
     }
   };
 
+  const shareCrash = async () => {
+    try {
+      const report = await Crash.getReport();
+      await Share.share({ message: report, title: 'Music Plus crash report' });
+    } catch (e) {}
+  };
   const clearCrash = async () => {
     await Crash.clearAll();
     setCrashes({ total: 0 });
   };
 
+  if (!mounted) return null;
+
+  const rootX = enter.interpolate({ inputRange: [0, 1], outputRange: [width, 0] });
+  const dim = enter.interpolate({ inputRange: [0, 1], outputRange: [0, 0.55] });
+  const mainX = push.interpolate({ inputRange: [0, 1], outputRange: [0, -width * 0.28] });
+  const pageX = push.interpolate({ inputRange: [0, 1], outputRange: [width, 0] });
+  const mainDim = push.interpolate({ inputRange: [0, 1], outputRange: [0, 0.35] });
+  const barTitleOp = scrollY.interpolate({ inputRange: [28, 64], outputRange: [0, 1], extrapolate: 'clamp' });
+  const bigTitleOp = scrollY.interpolate({ inputRange: [0, 44], outputRange: [1, 0], extrapolate: 'clamp' });
+  const bigTitleY = scrollY.interpolate({ inputRange: [-100, 0, 60], outputRange: [0, 0, -14], extrapolate: 'clamp' });
+
+  const PAGE_TITLE = { privacy: 'Privacy policy', voice: 'Voice Cloner rules', lic: 'Licenses' };
+
+  const topBar = (insets, title, withFade) => (
+    <View pointerEvents="box-none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top + 56, paddingTop: insets.top }}>
+      <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: t.bg, opacity: withFade ? barTitleOp : 1 }]} />
+      <View style={{ height: 56, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16 }}>
+        <BackButton t={t} onPress={goBack} />
+        <Animated.Text style={{ flex: 1, textAlign: 'center', color: t.text, fontSize: 17, fontWeight: '800', opacity: withFade ? barTitleOp : 1, marginRight: 40 }}>
+          {title}
+        </Animated.Text>
+      </View>
+    </View>
+  );
+
+  const pageBody = () => {
+    if (page === 'privacy') {
+      return (
+        <View>
+          <Para t={t} text={'Updated ' + PRIVACY_UPDATED} />
+          {PRIVACY.map((s) => (
+            <View key={s.h}>
+              <Para t={t} strong text={s.h} />
+              {s.p.map((x, i) => (
+                <Para key={i} t={t} text={x} />
+              ))}
+            </View>
+          ))}
+        </View>
+      );
+    }
+    if (page === 'voice') {
+      return (
+        <View>
+          {VOICE_RULES.map((x, i) => (
+            <Para key={i} t={t} text={x} />
+          ))}
+        </View>
+      );
+    }
+    return (
+      <Section t={t}>
+        {LICENSES.map((x, i) => (
+          <Row key={x.n} t={t} title={x.n} subtitle={x.l} chevron onPress={() => Linking.openURL(x.u).catch(() => {})} last={i === LICENSES.length - 1} />
+        ))}
+      </Section>
+    );
+  };
+
   return (
-    <Modal visible={open} animationType="slide" onRequestClose={close} statusBarTranslucent>
-      <Screen t={t} title="About & Legal" onClose={close}>
-        <ScrollView contentContainerStyle={{ padding: 14, paddingBottom: 48 }}>
-          <Card t={t}>
-            <Text style={{ color: t.text, fontSize: 20, fontWeight: '800' }}>Music Plus</Text>
-            <Text style={{ color: t.muted, fontSize: 13, marginTop: 2 }}>{BUILD ? 'Build ' + BUILD : 'Development build'}</Text>
-            <View style={{ flexDirection: 'row', marginTop: 12 }}>
-              <Btn t={t} icon="cloud-download" label={busy ? 'Checking…' : 'Check for updates'} onPress={check} disabled={busy} />
+    <Modal visible transparent animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={goBack}>
+      <SafeAreaProvider style={{ flex: 1 }}>
+        <Frame>
+          {(insets) => (
+            <View style={{ flex: 1 }}>
+              <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#000000', opacity: dim }]} />
+              <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: t.bg, transform: [{ translateX: rootX }] }]}>
+                {/* ---------- main page ---------- */}
+                <Animated.View style={[StyleSheet.absoluteFill, { transform: [{ translateX: mainX }] }]}>
+                  <Animated.ScrollView
+                    showsVerticalScrollIndicator={false}
+                    scrollEventThrottle={16}
+                    onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true })}
+                    contentContainerStyle={{ paddingTop: insets.top + 60, paddingBottom: insets.bottom + 48 }}
+                  >
+                    <Animated.Text style={{ color: t.text, fontSize: 34, fontWeight: '800', marginLeft: 22, marginBottom: 2, opacity: bigTitleOp, transform: [{ translateY: bigTitleY }] }}>
+                      About & Legal
+                    </Animated.Text>
+
+                    <Section t={t} title="Music Plus">
+                      <Row t={t} icon="musical-notes" tint="#FF375F" title="Version" value={BUILD ? 'Build ' + BUILD : 'Development'} />
+                      <Row
+                        t={t}
+                        icon="cloud-download"
+                        tint="#34C759"
+                        title="Check for updates"
+                        subtitle={msg || undefined}
+                        onPress={check}
+                        disabled={busy}
+                        last
+                      />
+                    </Section>
+
+                    <Section t={t} title="Backup">
+                      <Row t={t} icon="download" tint="#0A84FF" title="Save backup file" chevron onPress={saveBackupFile} />
+                      <Row t={t} icon="folder-open" tint="#FF9F0A" title="Restore from file" chevron onPress={restoreBackupFile} />
+                      <Row t={t} icon="folder" tint="#8E8E93" title="Backup folder" value={bk ? (bk.available ? 'Ready' : bk.module ? 'Not available' : 'Missing') : '…'} />
+                      <Row t={t} icon="stats-chart" tint="#8E8E93" title="Statistics file" value={bk ? (bk.statsBytes ? bk.songs + ' songs' : 'None yet') : '…'} />
+                      <Row t={t} icon="time" tint="#8E8E93" title="History file" value={bk ? (bk.histBytes ? kb(bk.histBytes) : 'None yet') : '…'} last />
+                    </Section>
+
+                    <Section t={t} title="Legal">
+                      <Row t={t} icon="lock-closed" tint="#30B0C7" title="Privacy policy" chevron onPress={() => openPage('privacy')} />
+                      <Row t={t} icon="mic" tint="#BF5AF2" title="Voice Cloner rules" chevron onPress={() => openPage('voice')} />
+                      <Row t={t} icon="document-text" tint="#64D2FF" title="Licenses" chevron onPress={() => openPage('lic')} last />
+                    </Section>
+
+                    <Section t={t} title="Support">
+                      <Row t={t} icon="bug" tint="#F87171" title="Share crash report" value={crashes.total ? String(crashes.total) : 'None'} disabled={!crashes.total} onPress={shareCrash} />
+                      <Row t={t} icon="trash" tint="#8E8E93" title="Clear crash reports" disabled={!crashes.total} onPress={clearCrash} last={!REPO} />
+                      {REPO ? (
+                        <Row t={t} icon="chatbubble" tint="#0A84FF" title="Report a problem" chevron onPress={() => Linking.openURL('https://github.com/' + REPO + '/issues').catch(() => {})} last />
+                      ) : null}
+                    </Section>
+                  </Animated.ScrollView>
+                  {topBar(insets, 'About & Legal', true)}
+                  <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#000000', opacity: mainDim }]} />
+                </Animated.View>
+
+                {/* ---------- detail page ---------- */}
+                {page ? (
+                  <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: t.bg, transform: [{ translateX: pageX }], borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: t.track }]}>
+                    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: insets.top + 60, paddingBottom: insets.bottom + 48 }}>
+                      {pageBody()}
+                    </ScrollView>
+                    {topBar(insets, PAGE_TITLE[page], false)}
+                  </Animated.View>
+                ) : null}
+
+                {/* left edge: swipe to go back */}
+                <View {...pan.panHandlers} style={{ position: 'absolute', left: 0, top: insets.top + 56, bottom: 0, width: 22 }} />
+              </Animated.View>
             </View>
-            {msg ? <Text style={{ color: t.muted, fontSize: 13, marginTop: 10 }}>{msg}</Text> : null}
-          </Card>
-
-          <Card t={t}>
-            <Text style={{ color: t.text, fontSize: 16, fontWeight: '800' }}>Backup of your listening data</Text>
-            <Text style={{ color: t.muted, fontSize: 13, marginTop: 4, lineHeight: 19 }}>
-              Before you uninstall or change phone, tap Save backup file and keep it in Google Drive. After installing again, tap Restore from file.
-            </Text>
-            {bk ? (
-              <View style={{ marginTop: 10 }}>
-                <Text style={{ color: t.text, fontSize: 12.5, lineHeight: 19 }}>
-                  {'Automatic backup folder: ' + (bk.available ? 'ready' : bk.module ? 'NOT available on this phone' : 'missing from this build')}
-                </Text>
-                <Text style={{ color: t.text, fontSize: 12.5, lineHeight: 19 }}>
-                  {'Statistics file: ' + (bk.statsBytes ? kb(bk.statsBytes) + ', ' + bk.songs + ' songs, saved ' + when(bk.saved) : 'none yet')}
-                </Text>
-                <Text style={{ color: t.text, fontSize: 12.5, lineHeight: 19 }}>{'History file: ' + (bk.histBytes ? kb(bk.histBytes) : 'none yet')}</Text>
-                {bk.path ? <Text style={{ color: t.muted, fontSize: 11.5, marginTop: 4 }}>{bk.path}</Text> : null}
-              </View>
-            ) : null}
-            <View style={{ flexDirection: 'row', marginTop: 12 }}>
-              <Btn t={t} icon="download" label="Save backup file" onPress={saveBackupFile} />
-              <View style={{ width: 10 }} />
-              <Btn t={t} alt icon="folder-open" label="Restore from file" onPress={restoreBackupFile} />
-            </View>
-          </Card>
-
-          <Card t={t}>
-            <Head t={t} title="Privacy policy" open={sec === 'privacy'} onPress={() => toggle('privacy')} />
-            {sec === 'privacy' ? (
-              <View>
-                <Text style={{ color: t.muted, fontSize: 12, marginTop: 6 }}>Updated {PRIVACY_UPDATED}</Text>
-                {PRIVACY.map((s) => (
-                  <View key={s.h}>
-                    <Text style={{ color: t.accent, fontSize: 14, fontWeight: '800', marginTop: 14 }}>{s.h}</Text>
-                    {s.p.map((x, i) => (
-                      <Para key={i} t={t} text={x} />
-                    ))}
-                  </View>
-                ))}
-              </View>
-            ) : null}
-          </Card>
-
-          <Card t={t}>
-            <Head t={t} title="Voice Cloner rules" open={sec === 'voice'} onPress={() => toggle('voice')} />
-            {sec === 'voice' ? VOICE_RULES.map((x, i) => <Para key={i} t={t} text={'• ' + x} />) : null}
-          </Card>
-
-          <Card t={t}>
-            <Head t={t} title="Open-source licenses" open={sec === 'lic'} onPress={() => toggle('lic')} />
-            {sec === 'lic' ? (
-              <View>
-                <Para t={t} text="Music Plus is built with the software below. Tap one to read its license or terms." />
-                {LICENSES.map((x) => (
-                  <TouchableOpacity key={x.n} activeOpacity={0.7} onPress={() => Linking.openURL(x.u).catch(() => {})} style={{ paddingVertical: 9 }}>
-                    <Text style={{ color: t.text, fontSize: 14, fontWeight: '700' }}>{x.n}</Text>
-                    <Text style={{ color: t.muted, fontSize: 12, marginTop: 1 }}>{x.l}</Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            ) : null}
-          </Card>
-
-          <Card t={t}>
-            <Text style={{ color: t.text, fontSize: 16, fontWeight: '800' }}>Crash reports</Text>
-            <Text style={{ color: t.muted, fontSize: 13, marginTop: 4 }}>
-              {crashes.total
-                ? crashes.total + ' saved on this phone. They are never sent automatically.'
-                : 'None saved. If the app ever crashes, a note is kept here on your phone only.'}
-            </Text>
-            <View style={{ flexDirection: 'row', marginTop: 12 }}>
-              <Btn t={t} icon="share-outline" label="Share crash report" onPress={shareCrash} disabled={!crashes.total} />
-              <View style={{ width: 10 }} />
-              <Btn t={t} alt icon="trash" label="Clear" onPress={clearCrash} disabled={!crashes.total} />
-            </View>
-          </Card>
-
-          {REPO ? (
-            <TouchableOpacity activeOpacity={0.7} onPress={() => Linking.openURL('https://github.com/' + REPO + '/issues').catch(() => {})} style={{ marginTop: 18, alignItems: 'center' }}>
-              <Text style={{ color: t.accent, fontSize: 13, fontWeight: '700' }}>Questions or problems? Open an issue on GitHub</Text>
-            </TouchableOpacity>
-          ) : null}
-        </ScrollView>
-      </Screen>
+          )}
+        </Frame>
+      </SafeAreaProvider>
     </Modal>
   );
 }
@@ -749,12 +935,11 @@ function modeJs() {
         anchor: '            </Animated.ScrollView>\n\n            {/* top bar */}',
         where: 'before',
         add:
-          '              <Section title="About" footer="Updates, privacy policy, licenses, backup and crash reports.">\n' +
+          '              <Section title="About">\n' +
           '                <Row\n' +
           '                  icon="information-circle"\n' +
           '                  tint="#0A84FF"\n' +
           '                  title="About & Legal"\n' +
-          '                  subtitle="Updates, privacy, backup, licenses"\n' +
           '                  chevron\n' +
           "                  onPress={() => DeviceEventEmitter.emit('openAbout')}\n" +
           '                  last\n' +
@@ -776,9 +961,33 @@ function modeJs() {
       {
         done: "menuItem('about'",
         anchor: "{menuItem('stats', 'stats-chart', 'Statistics', 'Your listening, saved on your phone')}",
-        add: "\n            {menuItem('about', 'information-circle', 'About & Legal', 'Updates, privacy, backup, licenses')}",
+        add: "\n            {menuItem('about', 'information-circle', 'About & Legal', '')}",
       },
     ]);
+  }
+
+  // 3a) less text on screen: no grey explanation lines under the Settings sections or the hamburger menu items
+  try {
+    const sf = 'old-music/src/SettingsScreen.js';
+    let ss = fs.readFileSync(sf, 'utf8');
+    const before = ss;
+    ss = ss.replace(/(<Section title="[^"]*") footer="[^"]*"/g, '$1');
+    if (ss !== before) fs.writeFileSync(sf, ss);
+  } catch (e) {
+    console.log('install-legal: WARNING Settings footers not removed (' + e.message + ')');
+  }
+  try {
+    const ff = 'src/tools/FinderScreen.js';
+    let fsrc = fs.readFileSync(ff, 'utf8');
+    const line = '<Text style={{ color: t.muted, fontSize: 12, marginTop: 1 }}>{sub}</Text>';
+    if (fsrc.split(line).length === 2) {
+      fsrc = fsrc.replace(line, () => '{null /* sub removed */}');
+      fs.writeFileSync(ff, fsrc);
+    } else if (fsrc.indexOf('sub removed') < 0) {
+      console.log('install-legal: WARNING menu explanation lines not removed (spot not found)');
+    }
+  } catch (e) {
+    console.log('install-legal: WARNING menu explanation lines not removed (' + e.message + ')');
   }
 
   // 3b) manual backup: two small functions added at the END of stats.js and persist.js (nothing else in them is touched)
