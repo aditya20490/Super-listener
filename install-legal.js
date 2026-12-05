@@ -307,13 +307,58 @@ export async function autoCheck(onFound) {
   AboutScreen: String.raw`// Menu > About & Legal: version, update check, privacy policy, open-source licenses, Voice Cloner rules, crash reports.
 // It also starts the crash log and the quiet daily update check when the app opens.
 import React, { useEffect, useState } from 'react';
-import { View, Text, Modal, TouchableOpacity, ScrollView, DeviceEventEmitter, Alert, Linking, Share } from 'react-native';
+import { View, Text, Modal, TouchableOpacity, ScrollView, DeviceEventEmitter, Alert, Linking, Share, NativeModules } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Screen, useAppTheme, Btn } from './Tools';
 import { BUILD, REPO } from './buildInfo';
 import * as Crash from './crashLog';
 import * as Upd from './updater';
+import * as Stats from './stats';
+import * as Persist from './persist';
+import { FileSystem as FS, saveFile } from './saver';
 import { PRIVACY, PRIVACY_UPDATED, LICENSES, VOICE_RULES } from './legalData';
+
+const PS = NativeModules ? NativeModules.PersistentStore : null;
+let Picker = null;
+try {
+  Picker = require('expo-document-picker');
+} catch (e) {
+  Picker = null;
+}
+const STATS_FILE = 'listening-stats.json';
+const HIST_FILE = 'listening-history.json';
+
+const kb = (n) => (n < 1024 ? n + ' B' : Math.round(n / 1024) + ' KB');
+const when = (ms) => {
+  if (!ms) return 'unknown';
+  const d = new Date(ms);
+  return d.getDate() + '/' + (d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + d.getHours() + ':' + (d.getMinutes() < 10 ? '0' : '') + d.getMinutes();
+};
+
+// What the automatic backup (the folder that should survive an uninstall) looks like right now.
+async function readBackupStatus() {
+  const out = { module: !!PS, available: false, path: '', statsBytes: 0, songs: 0, saved: 0, histBytes: 0 };
+  if (!PS) return out;
+  try {
+    const i = await PS.info();
+    out.available = !!(i && i.available);
+    out.path = (i && i.path) || '';
+  } catch (e) {}
+  try {
+    const raw = await PS.read(STATS_FILE);
+    if (raw) {
+      out.statsBytes = raw.length;
+      const j = JSON.parse(raw);
+      out.songs = Object.keys(j.songs || {}).length;
+      out.saved = j.saved || 0;
+    }
+  } catch (e) {}
+  try {
+    const raw = await PS.read(HIST_FILE);
+    if (raw) out.histBytes = raw.length;
+  } catch (e) {}
+  return out;
+}
 
 function Card({ t, children }) {
   return <View style={{ backgroundColor: t.card, borderRadius: 16, padding: 14, marginTop: 14 }}>{children}</View>;
@@ -338,6 +383,7 @@ export default function AboutScreen() {
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
   const [crashes, setCrashes] = useState({ total: 0 });
+  const [bk, setBk] = useState(null);
   const t = useAppTheme(open);
 
   useEffect(() => {
@@ -359,7 +405,10 @@ export default function AboutScreen() {
   }, []);
 
   useEffect(() => {
-    if (open) Crash.summary().then(setCrashes).catch(() => {});
+    if (open) {
+      Crash.summary().then(setCrashes).catch(() => {});
+      readBackupStatus().then(setBk).catch(() => {});
+    }
   }, [open]);
 
   const close = () => setOpen(false);
@@ -392,6 +441,60 @@ export default function AboutScreen() {
     } catch (e) {}
   };
 
+  const saveBackupFile = async () => {
+    try {
+      if (!PS || !FS) throw new Error('Backup needs the newest build of the app.');
+      try {
+        await Stats.saveNow();
+      } catch (e) {}
+      const stats = await PS.read(STATS_FILE);
+      const hist = await PS.read(HIST_FILE);
+      if (!stats && !hist) {
+        Alert.alert('Nothing to save yet', 'Listen to a few songs first, then try again.');
+        return;
+      }
+      const d = new Date();
+      const name = 'MusicPlus-backup-' + d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate() + '.json';
+      const bundle = JSON.stringify({ app: 'Music Plus', kind: 'backup', v: 1, made: Date.now(), stats: stats || null, history: hist || null });
+      const p = FS.cacheDirectory + name;
+      await FS.writeAsStringAsync(p, bundle);
+      await saveFile(p, name, 'application/json', false);
+      Alert.alert('Backup saved', 'It is in your Downloads folder, inside "Music Plus", named ' + name + '. Copy it to Google Drive so it is safe even if you wipe the phone.');
+    } catch (e) {
+      Alert.alert('Could not save the backup', e && e.message ? e.message : 'Something went wrong.');
+    }
+  };
+
+  const restoreBackupFile = async () => {
+    try {
+      if (!Picker || !PS || !FS) throw new Error('Restore needs the newest build of the app.');
+      const r = await Picker.getDocumentAsync({ type: '*/*', copyToCacheDirectory: true });
+      if (!r || r.canceled || !r.assets || !r.assets.length) return;
+      const raw = await FS.readAsStringAsync(r.assets[0].uri);
+      const j = JSON.parse(raw);
+      if (!j || j.app !== 'Music Plus' || j.kind !== 'backup') throw new Error('That is not a Music Plus backup file.');
+      Alert.alert('Restore this backup?', 'Your listening statistics and play counts are added back (the bigger number wins, nothing is lost). Open the app again afterwards so the playlists pick them up.', [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Restore',
+          onPress: async () => {
+            let ok = true;
+            try {
+              if (j.stats) ok = (await Stats.importBackup(JSON.parse(j.stats))) && ok;
+              if (j.history) ok = (await Persist.importBackup(JSON.parse(j.history))) && ok;
+            } catch (e) {
+              ok = false;
+            }
+            Alert.alert(ok ? 'Restored' : 'Could not restore', ok ? 'Your statistics are back. Now swipe Music Plus away from recent apps and open it again.' : 'The backup could not be applied on this phone.');
+            readBackupStatus().then(setBk).catch(() => {});
+          },
+        },
+      ]);
+    } catch (e) {
+      Alert.alert('Could not restore', e && e.message ? e.message : 'Something went wrong.');
+    }
+  };
+
   const clearCrash = async () => {
     await Crash.clearAll();
     setCrashes({ total: 0 });
@@ -408,6 +511,30 @@ export default function AboutScreen() {
               <Btn t={t} icon="cloud-download" label={busy ? 'Checking…' : 'Check for updates'} onPress={check} disabled={busy} />
             </View>
             {msg ? <Text style={{ color: t.muted, fontSize: 13, marginTop: 10 }}>{msg}</Text> : null}
+          </Card>
+
+          <Card t={t}>
+            <Text style={{ color: t.text, fontSize: 16, fontWeight: '800' }}>Backup of your listening data</Text>
+            <Text style={{ color: t.muted, fontSize: 13, marginTop: 4, lineHeight: 19 }}>
+              Before you uninstall or change phone, tap Save backup file and keep it in Google Drive. After installing again, tap Restore from file.
+            </Text>
+            {bk ? (
+              <View style={{ marginTop: 10 }}>
+                <Text style={{ color: t.text, fontSize: 12.5, lineHeight: 19 }}>
+                  {'Automatic backup folder: ' + (bk.available ? 'ready' : bk.module ? 'NOT available on this phone' : 'missing from this build')}
+                </Text>
+                <Text style={{ color: t.text, fontSize: 12.5, lineHeight: 19 }}>
+                  {'Statistics file: ' + (bk.statsBytes ? kb(bk.statsBytes) + ', ' + bk.songs + ' songs, saved ' + when(bk.saved) : 'none yet')}
+                </Text>
+                <Text style={{ color: t.text, fontSize: 12.5, lineHeight: 19 }}>{'History file: ' + (bk.histBytes ? kb(bk.histBytes) : 'none yet')}</Text>
+                {bk.path ? <Text style={{ color: t.muted, fontSize: 11.5, marginTop: 4 }}>{bk.path}</Text> : null}
+              </View>
+            ) : null}
+            <View style={{ flexDirection: 'row', marginTop: 12 }}>
+              <Btn t={t} icon="download" label="Save backup file" onPress={saveBackupFile} />
+              <View style={{ width: 10 }} />
+              <Btn t={t} alt icon="folder-open" label="Restore from file" onPress={restoreBackupFile} />
+            </View>
           </Card>
 
           <Card t={t}>
@@ -516,16 +643,68 @@ class CrashProvider : ContentProvider() {
     override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<String>?): Int = 0
 }
 `,
+  statsAppend: String.raw`
+// ---- manual backup file: added by install-legal.js (used by About & Legal > Restore from file) ----
+export async function importBackup(j) {
+  try {
+    if (!valid(j)) return false;
+    data = mergeStats(data, j, false);
+    cache = mergeStats(cache || blank(), j, false);
+    changed();
+    await persist(true);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+`,
+  persistAppend: String.raw`
+// ---- manual backup file: added by install-legal.js (used by About & Legal > Restore from file) ----
+// Puts the saved play counts back into the backup file. The next time the app opens, sync() brings them into the player.
+export async function importBackup(j) {
+  try {
+    if (!Native || !Native.write || !valid(j)) return false;
+    if (!cache) cache = (await readBackup()) || { v: 1, plays: {}, favs: {}, tags: {} };
+    const now = Date.now();
+    cache.plays = cache.plays || {};
+    for (const fk in j.plays) {
+      const m = mergeEntry(cache.plays[fk], j.plays[fk], false);
+      const src = j.plays[fk] || {};
+      const old = cache.plays[fk] || {};
+      m.ls = now;
+      m.t = src.t || old.t || '';
+      m.a = src.a || old.a || '';
+      cache.plays[fk] = m;
+    }
+    cache.favs = cache.favs || {};
+    for (const fk in j.favs || {}) if (!cache.favs[fk]) cache.favs[fk] = j.favs[fk];
+    cache.tags = cache.tags || {};
+    for (const k in j.tags || {}) if (Array.isArray(j.tags[k]) && !cache.tags[k]) cache.tags[k] = j.tags[k];
+    cache.v = 1;
+    cache.app = 'Music Plus';
+    cache.saved = now;
+    return !!(await Native.write(FILE, JSON.stringify(cache)));
+  } catch (e) {
+    return false;
+  }
+}
+`,
 };
 
 function die(m) {
-  console.error('install-legal: ' + m);
-  process.exit(1);
+  throw new Error(m);
 }
 
 function write(file, text) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, text);
+}
+
+function appendOnce(file, marker, text) {
+  if (!fs.existsSync(file)) die('missing file ' + file);
+  const s = fs.readFileSync(file, 'utf8');
+  if (s.indexOf(marker) >= 0) return;
+  fs.writeFileSync(file, s.replace(/\s*$/, '\n') + text);
 }
 
 // replace/insert text in a file; skip if "done" is already in it; stop if the anchor is missing
@@ -561,20 +740,50 @@ function modeJs() {
     { done: '<AboutScreen />', anchor: '<MkaScreen />', add: '\n        <AboutScreen />' },
   ]);
 
-  // 3) the hamburger menu (needs patch-stats.js to have run first)
-  patch('src/tools/FinderScreen.js', [
-    {
-      done: "wanted === 'about'",
-      anchor: "if (wanted === 'stats') {",
-      add: "if (wanted === 'about') {\n        setMenu(false);\n        DeviceEventEmitter.emit('openAbout');\n        return;\n      }\n      ",
-      where: 'before',
-    },
-    {
-      done: "menuItem('about'",
-      anchor: "{menuItem('stats', 'stats-chart', 'Statistics', 'Your listening, saved on your phone')}",
-      add: "\n            {menuItem('about', 'information-circle', 'About & Legal', 'Updates, privacy, licenses, crash reports')}",
-    },
-  ]);
+  // 3) the entry: at the very end of Settings. If Settings cannot be patched, fall back to the hamburger menu.
+  try {
+    patch('old-music/src/SettingsScreen.js', [
+      { done: 'DeviceEventEmitter,', anchor: "  useWindowDimensions,\n} from 'react-native';", add: "  useWindowDimensions,\n  DeviceEventEmitter,\n} from 'react-native';", where: 'replace' },
+      {
+        done: "title=\"About & Legal\"",
+        anchor: '            </Animated.ScrollView>\n\n            {/* top bar */}',
+        where: 'before',
+        add:
+          '              <Section title="About" footer="Updates, privacy policy, licenses, backup and crash reports.">\n' +
+          '                <Row\n' +
+          '                  icon="information-circle"\n' +
+          '                  tint="#0A84FF"\n' +
+          '                  title="About & Legal"\n' +
+          '                  subtitle="Updates, privacy, backup, licenses"\n' +
+          '                  chevron\n' +
+          "                  onPress={() => DeviceEventEmitter.emit('openAbout')}\n" +
+          '                  last\n' +
+          '                />\n' +
+          '              </Section>\n' +
+          '            ',
+      },
+    ]);
+    console.log('install-legal: About & Legal added at the end of Settings');
+  } catch (e) {
+    console.log('install-legal: WARNING Settings could not be patched (' + e.message + '), using the hamburger menu instead');
+    patch('src/tools/FinderScreen.js', [
+      {
+        done: "wanted === 'about'",
+        anchor: "if (wanted === 'stats') {",
+        add: "if (wanted === 'about') {\n        setMenu(false);\n        DeviceEventEmitter.emit('openAbout');\n        return;\n      }\n      ",
+        where: 'before',
+      },
+      {
+        done: "menuItem('about'",
+        anchor: "{menuItem('stats', 'stats-chart', 'Statistics', 'Your listening, saved on your phone')}",
+        add: "\n            {menuItem('about', 'information-circle', 'About & Legal', 'Updates, privacy, backup, licenses')}",
+      },
+    ]);
+  }
+
+  // 3b) manual backup: two small functions added at the END of stats.js and persist.js (nothing else in them is touched)
+  appendOnce('src/tools/stats.js', 'importBackup', FILES.statsAppend);
+  appendOnce('src/tools/persist.js', 'importBackup', FILES.persistAppend);
 
   // 4) Voice Cloner: one-time rules screen, and a permission tick before a voice can be saved
   const vc = 'native-studio/voice/MainActivity.kt';
@@ -691,7 +900,12 @@ function modeSign() {
 }
 
 const mode = process.argv[2];
-if (mode === 'js') modeJs();
-else if (mode === 'native') modeNative();
-else if (mode === 'sign') modeSign();
-else die('usage: node install-legal.js js|native|sign');
+try {
+  if (mode === 'js') modeJs();
+  else if (mode === 'native') modeNative();
+  else if (mode === 'sign') modeSign();
+  else die('usage: node install-legal.js js|native|sign');
+} catch (e) {
+  console.error('install-legal: ' + e.message);
+  process.exit(1);
+}
