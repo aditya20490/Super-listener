@@ -14,6 +14,7 @@ import {
   Alert,
   AppState,
   ActivityIndicator,
+  DeviceEventEmitter,
 } from 'react-native';
 import { WebView } from 'react-native-webview';
 import * as Clipboard from 'expo-clipboard';
@@ -21,6 +22,7 @@ import * as MediaLibrary from 'expo-media-library';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { loadSettings } from '../library';
+import * as FirstRun from '../firstRun';
 import { getTheme } from '../theme';
 import { cleanTitle } from '../utils';
 import { saveEdit } from '../edits';
@@ -506,6 +508,27 @@ export default function Tools({ onChanged }) {
   const [yt, setYt] = useState(false);
   const [editor, setEditor] = useState(false);
   const [link, setLink] = useState('');
+  const [prepHold, setPrepHold] = useState(true);
+  const [fabHide, setFabHide] = useState(false);
+  useEffect(() => {
+    const sub = DeviceEventEmitter.addListener('mmHideFab', (v) => setFabHide(!!v));
+    return () => sub.remove();
+  }, []);
+  useEffect(() => {
+    let alive = true;
+    FirstRun.needsSetup()
+      .then((need) => {
+        if (alive && !need) setPrepHold(false);
+      })
+      .catch(() => alive && setPrepHold(false));
+    const sub = DeviceEventEmitter.addListener('mmPrepEnd', () => setPrepHold(false));
+    const late = setTimeout(() => setPrepHold(false), 240000);
+    return () => {
+      alive = false;
+      sub.remove();
+      clearTimeout(late);
+    };
+  }, []);
   const t = useAppTheme(menu || yt || editor);
   const lastSeen = useRef('');
 
@@ -570,6 +593,7 @@ export default function Tools({ onChanged }) {
             })}
           </View>
         ) : null}
+        {prepHold || fabHide ? null : (
         <TouchableOpacity
           onPress={() => setMenu((m) => !m)}
           activeOpacity={0.85}
@@ -588,6 +612,7 @@ export default function Tools({ onChanged }) {
         >
           <Ionicons name={menu ? 'close' : 'add'} size={26} color={t.onAccent} />
         </TouchableOpacity>
+        )}
       </View>
 
       <YouTubeSheet
