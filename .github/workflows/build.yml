@@ -133,7 +133,7 @@ jobs:
           cp -r ../old-music/src src
           mkdir -p src/tools
           cp ../src/tools/* src/tools/
-          npx expo install expo-media-library expo-file-system expo-image-picker expo-linear-gradient react-native-safe-area-context @expo/vector-icons expo-font @react-native-async-storage/async-storage expo-clipboard react-native-webview expo-web-browser expo-splash-screen expo-document-picker expo-intent-launcher
+          npx expo install expo-media-library expo-file-system expo-image-picker expo-linear-gradient react-native-safe-area-context @expo/vector-icons expo-font @react-native-async-storage/async-storage expo-clipboard react-native-webview expo-web-browser expo-splash-screen expo-document-picker expo-intent-launcher react-native-view-shot expo-sharing
           npx expo install --fix
           npm install react-native-track-player@4.1.2
           # track-player's Kotlin code breaks with the newest React Native (Bundle? vs Bundle), so we fix those 2 lines here
@@ -357,6 +357,23 @@ jobs:
           ls -la "$APK"
           test -s "$APK"
           cp "$APK" musicapp/android/app/build/outputs/apk/release/MusicPlus.apk
+
+      - name: Publish the Text to Speech voices (first time only)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The voices are not inside the app. The app downloads this file the first time Text to Speech is opened.
+          if [ ! -f addon/kokoro-voices.zip ]; then
+            echo "No voice file was made in this build, nothing to publish."
+            exit 0
+          fi
+          ls -la addon/kokoro-voices.zip
+          if ! gh release view addon-kokoro-v1 > /dev/null 2>&1; then
+            gh release create addon-kokoro-v1 --prerelease --latest=false --title "Voices for Text to Speech (do not delete)" --notes "The app downloads kokoro-voices.zip from here when Text to Speech is opened for the first time."
+          fi
+          if ! gh release view addon-kokoro-v1 --json assets -q '.assets[].name' | grep -qx kokoro-voices.zip; then
+            gh release upload addon-kokoro-v1 addon/kokoro-voices.zip
+          fi
 
       - name: Publish APK to Releases
         uses: softprops/action-gh-release@v2
