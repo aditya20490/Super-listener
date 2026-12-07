@@ -1257,6 +1257,60 @@ function modeJs() {
     console.log('install-legal: WARNING the Island pop-up could not be switched off (' + e.message + ')');
   }
 
+  // 3e) first start: the + button stays hidden while the "Getting your music ready" screen is up
+  try {
+    patch('old-music/App.js', [
+      { done: '  DeviceEventEmitter,\n} from', anchor: '  Easing,\n} from \'react-native\';', add: "  Easing,\n  DeviceEventEmitter,\n} from 'react-native';", where: 'replace' },
+      {
+        done: 'mmPrepEnd',
+        anchor: '  const firstRunRef = useRef(false);\n',
+        add:
+          '  const prepWas = useRef(false);\n' +
+          '  useEffect(() => {\n' +
+          '    if (firstRun) prepWas.current = true;\n' +
+          '    else if (prepWas.current) {\n' +
+          '      prepWas.current = false;\n' +
+          "      DeviceEventEmitter.emit('mmPrepEnd');\n" +
+          '    }\n' +
+          '  }, [firstRun]);\n',
+      },
+    ]);
+    patch('src/tools/Tools.js', [
+      { done: '  ActivityIndicator,\n  DeviceEventEmitter,\n} from', anchor: '  ActivityIndicator,\n} from \'react-native\';', add: "  ActivityIndicator,\n  DeviceEventEmitter,\n} from 'react-native';", where: 'replace' },
+      { done: "from '../firstRun'", anchor: "import { loadSettings } from '../library';", add: "\nimport * as FirstRun from '../firstRun';" },
+      {
+        done: 'const [prepHold',
+        anchor: "  const [link, setLink] = useState('');\n",
+        add:
+          '  const [prepHold, setPrepHold] = useState(true);\n' +
+          '  useEffect(() => {\n' +
+          '    let alive = true;\n' +
+          '    FirstRun.needsSetup()\n' +
+          '      .then((need) => {\n' +
+          '        if (alive && !need) setPrepHold(false);\n' +
+          '      })\n' +
+          '      .catch(() => alive && setPrepHold(false));\n' +
+          "    const sub = DeviceEventEmitter.addListener('mmPrepEnd', () => setPrepHold(false));\n" +
+          '    const late = setTimeout(() => setPrepHold(false), 240000);\n' +
+          '    return () => {\n' +
+          '      alive = false;\n' +
+          '      sub.remove();\n' +
+          '      clearTimeout(late);\n' +
+          '    };\n' +
+          '  }, []);\n',
+      },
+      { done: '{prepHold ? null : (', anchor: '        <TouchableOpacity\n          onPress={() => setMenu((m) => !m)}', add: '        {prepHold ? null : (\n        <TouchableOpacity\n          onPress={() => setMenu((m) => !m)}', where: 'replace' },
+      {
+        done: "</TouchableOpacity>\n        )}\n      </View>",
+        anchor: "          <Ionicons name={menu ? 'close' : 'add'} size={26} color={t.onAccent} />\n        </TouchableOpacity>",
+        add: "          <Ionicons name={menu ? 'close' : 'add'} size={26} color={t.onAccent} />\n        </TouchableOpacity>\n        )}",
+        where: 'replace',
+      },
+    ]);
+  } catch (e) {
+    console.log('install-legal: WARNING the + button could not be hidden during the first start (' + e.message + ')');
+  }
+
   // 3b) manual backup: two small functions added at the END of stats.js and persist.js (nothing else in them is touched)
   appendOnce('src/tools/stats.js', 'importBackup', FILES.statsAppend);
   appendOnce('src/tools/persist.js', 'importBackup', FILES.persistAppend);
