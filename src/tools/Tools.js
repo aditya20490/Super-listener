@@ -22,6 +22,7 @@ import * as MediaLibrary from 'expo-media-library';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { loadSettings } from '../library';
+import * as FirstRun from '../firstRun';
 import { getTheme } from '../theme';
 import { cleanTitle } from '../utils';
 import { saveEdit } from '../edits';
@@ -508,8 +509,36 @@ export default function Tools({ onChanged }) {
   const [editor, setEditor] = useState(false);
   const [link, setLink] = useState('');
   const [hideFab, setHideFab] = useState(false); // true while the player picks songs for a playlist
+  const [prepHold, setPrepHold] = useState(true); // true while the first-time "Getting your music ready" screen is up: the + button stays hidden
   const t = useAppTheme(menu || yt || editor);
   const lastSeen = useRef('');
+
+  // First start only: the + button waits until the "Getting your music ready" screen is gone.
+  // It comes back when the setup is marked as done (checked every second), when the player says the screen ended,
+  // or after 4 minutes at the latest (so it can never stay hidden forever).
+  useEffect(() => {
+    let alive = true;
+    const release = () => {
+      if (alive) setPrepHold(false);
+    };
+    const check = () => {
+      FirstRun.needsSetup()
+        .then((need) => {
+          if (!need) release();
+        })
+        .catch(release);
+    };
+    check();
+    const poll = setInterval(check, 1000);
+    const sub = DeviceEventEmitter.addListener('mmPrepEnd', release);
+    const late = setTimeout(release, 240000);
+    return () => {
+      alive = false;
+      clearInterval(poll);
+      clearTimeout(late);
+      sub.remove();
+    };
+  }, []);
 
   // The music player says when it is picking songs for a playlist: the + button goes away until it is done
   useEffect(() => {
@@ -581,11 +610,12 @@ export default function Tools({ onChanged }) {
             })}
           </View>
         ) : null}
-        {hideFab ? null : (
+        {prepHold ? null : (
           <TouchableOpacity
             onPress={() => setMenu((m) => !m)}
             activeOpacity={0.85}
             style={{
+              display: hideFab ? 'none' : 'flex',
               position: 'absolute',
               right: 14,
               bottom: insets.bottom + 92,
