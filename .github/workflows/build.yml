@@ -134,6 +134,8 @@ jobs:
           mkdir -p src/tools
           cp ../src/tools/* src/tools/
           npx expo install expo-media-library expo-file-system expo-image-picker expo-linear-gradient react-native-safe-area-context @expo/vector-icons expo-font @react-native-async-storage/async-storage expo-clipboard react-native-webview expo-web-browser expo-splash-screen expo-document-picker expo-intent-launcher
+          # the share screen turns its cards into pictures with this small library (if it fails, cards are just left out)
+          npx expo install react-native-view-shot || echo "The share cards library failed to install, continuing without it"
           npx expo install --fix
           npm install react-native-track-player@4.1.2
           # track-player's Kotlin code breaks with the newest React Native (Bundle? vs Bundle), so we fix those 2 lines here
