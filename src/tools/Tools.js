@@ -14,6 +14,7 @@ import {
   Alert,
   AppState,
   ActivityIndicator,
+  DeviceEventEmitter,
 } from 'react-native';
 import { WebView } from 'react-native-webview';
 import * as Clipboard from 'expo-clipboard';
@@ -506,8 +507,18 @@ export default function Tools({ onChanged }) {
   const [yt, setYt] = useState(false);
   const [editor, setEditor] = useState(false);
   const [link, setLink] = useState('');
+  const [hideFab, setHideFab] = useState(false); // true while the player picks songs for a playlist
   const t = useAppTheme(menu || yt || editor);
   const lastSeen = useRef('');
+
+  // The music player says when it is picking songs for a playlist: the + button goes away until it is done
+  useEffect(() => {
+    const sub = DeviceEventEmitter.addListener('musicPickMode', (on) => {
+      setHideFab(!!on);
+      if (on) setMenu(false);
+    });
+    return () => sub.remove();
+  }, []);
 
   // When you copy a YouTube link and open the app, the link screen opens by itself
   useEffect(() => {
@@ -570,24 +581,26 @@ export default function Tools({ onChanged }) {
             })}
           </View>
         ) : null}
-        <TouchableOpacity
-          onPress={() => setMenu((m) => !m)}
-          activeOpacity={0.85}
-          style={{
-            position: 'absolute',
-            right: 14,
-            bottom: insets.bottom + 92,
-            width: 46,
-            height: 46,
-            borderRadius: 23,
-            backgroundColor: t.accent,
-            alignItems: 'center',
-            justifyContent: 'center',
-            elevation: 6,
-          }}
-        >
-          <Ionicons name={menu ? 'close' : 'add'} size={26} color={t.onAccent} />
-        </TouchableOpacity>
+        {hideFab ? null : (
+          <TouchableOpacity
+            onPress={() => setMenu((m) => !m)}
+            activeOpacity={0.85}
+            style={{
+              position: 'absolute',
+              right: 14,
+              bottom: insets.bottom + 92,
+              width: 46,
+              height: 46,
+              borderRadius: 23,
+              backgroundColor: t.accent,
+              alignItems: 'center',
+              justifyContent: 'center',
+              elevation: 6,
+            }}
+          >
+            <Ionicons name={menu ? 'close' : 'add'} size={26} color={t.onAccent} />
+          </TouchableOpacity>
+        )}
       </View>
 
       <YouTubeSheet
