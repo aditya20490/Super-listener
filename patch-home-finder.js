@@ -37,16 +37,16 @@ const STEPS = [
   // the online results component
   ['import HomeFinder', "import { MixTile, ForYouHeader } from './src/foryou/ForYouUI';", "\nimport HomeFinder, { HomeFinderMore } from './src/tools/HomeFinder';", 'after'],
 
-  // Songs, Favorites, Albums and Artists tabs: the "nothing found" block becomes the online results when no song on the phone matches.
+  // Songs and Favorites tabs: the "nothing found" block becomes the online results when no song on the phone matches.
   // "No song matches" is worked out on ALL your songs (not only the tab you are on), so a favourites tab that is empty
   // because the song just is not a favourite still says "Nothing matches your search."
   [
     'const onlineSearch =',
     '  const emptyBlock = (\n',
     '  // Something is typed and not one song on the phone matches it: show the online Music Finder songs\n' +
-      "  const onlineSearch = query.trim() !== '' && songs.length > 0 && filtered.length === 0;\n\n" +
+      "  const onlineSearch = query.trim() !== '' && songs.length > 0 && filtered.length === 0 && !picking;\n\n" +
       '  // Something is typed and songs on the phone DO match: a small "Search online" button goes at the very bottom of the list\n' +
-      "  const onlineMore = query.trim() !== '' && !onlineSearch ? <HomeFinderMore query={query} /> : null;\n\n" +
+      "  const onlineMore = query.trim() !== '' && !onlineSearch && !picking ? <HomeFinderMore query={query} /> : null;\n\n" +
       '  const emptyBlock = onlineSearch ? (\n' +
       '    <HomeFinder query={query} />\n' +
       '  ) : (\n',
@@ -56,8 +56,8 @@ const STEPS = [
   // For You tab: same thing
   ['const forYouEmpty = onlineSearch ?', '  const forYouEmpty = (\n', '  const forYouEmpty = onlineSearch ? (\n    <HomeFinder query={query} />\n  ) : (\n', 'replace'],
 
-  // the little "Search online" button at the bottom of the five lists
-  ['ListEmptyComponent={emptyBlock}\n        ListFooterComponent', 'ListEmptyComponent={emptyBlock}\n', 'ListEmptyComponent={emptyBlock}\n        ListFooterComponent={onlineMore}\n', 'all', 3],
+  // the little "Search online" button at the bottom of the songs list (not while you are picking songs for a playlist)
+  ['ListEmptyComponent={emptyBlock}\n        ListFooterComponent', 'ListEmptyComponent={emptyBlock}\n', 'ListEmptyComponent={emptyBlock}\n        ListFooterComponent={onlineMore}\n', 'all', 1],
   ['ListEmptyComponent={forYouEmpty}\n        ListFooterComponent', 'ListEmptyComponent={forYouEmpty}\n', 'ListEmptyComponent={forYouEmpty}\n        ListFooterComponent={onlineMore}\n', 'all', 1],
 
   // the clear (x) button of the two search boxes: the picture stays the same size, only the invisible tap area grows
