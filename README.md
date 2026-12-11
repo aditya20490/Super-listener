@@ -47,7 +47,7 @@ Output: Release tag `build-<run number>`, file `MusicPlus.apk`, marked latest. T
 ## Where is feature X?
 | Feature | JS (`src/tools/`) | Native / build |
 |---|---|---|
-| "+" floating menu: Tag editor, YouTube link reader, Island setup, MKA bundles | `Tools.js` (also exports `Screen`, `Btn`, `SongPicker`, `useAppTheme` after `patch-tools.js`) | — |
+| "+" floating menu (shown only on the Songs tab; it morphs into a "New" button on the Playlists tab and is hidden elsewhere, following the `musicFabMode` event from the player; "New" sends `musicNewPlaylist`): Tag editor, YouTube link reader, Island setup, MKA bundles | `Tools.js` (also exports `Screen`, `Btn`, `SongPicker`, `useAppTheme` after `patch-tools.js`) | — |
 | Hamburger menu + Music Finder (Songs / Covers / Lyrics, opens by itself when an Apple Music link is copied) | `FinderScreen.js`, `finderCore.js` | `native-finder/TaskAutomatorModule.java` (`TaskAutomator`), `link-finder.js` |
 | Online results on the player's home search | `HomeFinder.js`, `FinderCard.js`, `finderCore.js` | `patch-home-finder.js` |
 | Animated download screen (7-step ticks, hopping icons) | — | `native-finder/RunOverlay.java`, `runloop.html`, `link-runui.js` (patches Task-automater's `BrowserActivity` text; falls back to the plain screen) |
