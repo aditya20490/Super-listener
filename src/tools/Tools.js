@@ -12,6 +12,8 @@ import {
   Image,
   FlatList,
   Alert,
+  Animated,
+  Easing,
   AppState,
   ActivityIndicator,
   DeviceEventEmitter,
@@ -502,6 +504,16 @@ function TagEditor({ t, visible, onClose }) {
 }
 
 // ---------- the button + clipboard watcher ----------
+// The music player tells this button what to be: 'plus' (Songs tab), 'new' (Playlists tab) or 'none' (everywhere else).
+// The plus smoothly turns into the word "New" and back; tapping "New" asks the player to open the playlist maker.
+try {
+  global.__musicToolsFab = true; // the player checks this: it only draws its own small "New" pill when this button is not there
+} catch (e) {}
+const FAB_H = 46;
+const FAB_NEW_W = 92;
+const FAB_MORPH_MS = 340;
+const FAB_SHOW_MS = 220;
+
 export default function Tools({ onChanged }) {
   const insets = useSafeAreaInsets();
   const [menu, setMenu] = useState(false);
@@ -512,6 +524,46 @@ export default function Tools({ onChanged }) {
   const [prepHold, setPrepHold] = useState(true); // true while the first-time "Getting your music ready" screen is up: the + button stays hidden
   const t = useAppTheme(menu || yt || editor);
   const lastSeen = useRef('');
+
+  // what the button is right now: 'plus' | 'new' | 'none' (set by the player; the player is already running when this mounts)
+  const [fabMode, setFabMode] = useState(() => {
+    try {
+      return global.__musicFabMode || 'plus';
+    } catch (e) {
+      return 'plus';
+    }
+  });
+  const mode = hideFab ? 'none' : fabMode;
+  const morph = useRef(new Animated.Value(mode === 'new' ? 1 : 0)).current; // 0 = round plus, 1 = "New" pill (needs layout, so JS driven)
+  const shown = useRef(new Animated.Value(mode === 'none' ? 0 : 1)).current; // 0 = hidden, 1 = visible (native driven)
+  const prevMode = useRef(mode);
+  useEffect(() => {
+    const was = prevMode.current;
+    prevMode.current = mode;
+    if (was === mode) return;
+    if (mode === 'none') {
+      Animated.timing(shown, { toValue: 0, duration: FAB_SHOW_MS - 40, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
+      return;
+    }
+    const target = mode === 'new' ? 1 : 0;
+    if (was === 'none') {
+      // it was hidden: take the right shape first, then fade in (no visible jump)
+      morph.stopAnimation();
+      morph.setValue(target);
+      Animated.timing(shown, { toValue: 1, duration: FAB_SHOW_MS, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+    } else {
+      Animated.timing(morph, { toValue: target, duration: FAB_MORPH_MS, easing: Easing.bezier(0.4, 0, 0.2, 1), useNativeDriver: false }).start();
+    }
+  }, [mode, morph, shown]);
+  useEffect(() => {
+    const sub = DeviceEventEmitter.addListener('musicFabMode', (m) => {
+      setFabMode(m === 'new' || m === 'none' ? m : 'plus');
+    });
+    return () => sub.remove();
+  }, []);
+  useEffect(() => {
+    if (mode !== 'plus') setMenu(false);
+  }, [mode]);
 
   // First start only: the + button waits until the "Getting your music ready" screen is gone.
   // It comes back when the setup is marked as done (checked every second), when the player says the screen ended,
@@ -611,25 +663,63 @@ export default function Tools({ onChanged }) {
           </View>
         ) : null}
         {prepHold ? null : (
-          <TouchableOpacity
-            onPress={() => setMenu((m) => !m)}
-            activeOpacity={0.85}
+        <TouchableOpacity
+          onPress={() => {
+            if (mode === 'new') DeviceEventEmitter.emit('musicNewPlaylist');
+            else if (mode === 'plus') setMenu((m) => !m);
+          }}
+          activeOpacity={0.85}
+          disabled={mode === 'none'}
+          style={{
+            position: 'absolute',
+            right: 14,
+            bottom: insets.bottom + 92,
+          }}
+        >
+          <Animated.View
+            pointerEvents="none"
             style={{
-              display: hideFab ? 'none' : 'flex',
-              position: 'absolute',
-              right: 14,
-              bottom: insets.bottom + 92,
-              width: 46,
-              height: 46,
-              borderRadius: 23,
-              backgroundColor: t.accent,
-              alignItems: 'center',
-              justifyContent: 'center',
-              elevation: 6,
+              opacity: shown,
+              transform: [{ scale: shown.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }) }],
             }}
           >
-            <Ionicons name={menu ? 'close' : 'add'} size={26} color={t.onAccent} />
-          </TouchableOpacity>
+            <Animated.View
+              style={{
+                width: morph.interpolate({ inputRange: [0, 1], outputRange: [FAB_H, FAB_NEW_W] }),
+                height: FAB_H,
+                borderRadius: FAB_H / 2,
+                backgroundColor: t.accent,
+                alignItems: 'center',
+                justifyContent: 'center',
+                overflow: 'hidden',
+                elevation: 6,
+              }}
+            >
+              <Animated.View
+                style={{
+                  position: 'absolute',
+                  opacity: morph.interpolate({ inputRange: [0, 0.45], outputRange: [1, 0], extrapolate: 'clamp' }),
+                  transform: [{ rotate: morph.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '90deg'] }) }],
+                }}
+              >
+                <Ionicons name={menu ? 'close' : 'add'} size={26} color={t.onAccent} />
+              </Animated.View>
+              <Animated.Text
+                numberOfLines={1}
+                style={{
+                  position: 'absolute',
+                  color: t.onAccent,
+                  fontSize: 16,
+                  fontWeight: '800',
+                  opacity: morph.interpolate({ inputRange: [0.5, 1], outputRange: [0, 1], extrapolate: 'clamp' }),
+                  transform: [{ scale: morph.interpolate({ inputRange: [0.5, 1], outputRange: [0.7, 1], extrapolate: 'clamp' }) }],
+                }}
+              >
+                New
+              </Animated.Text>
+            </Animated.View>
+          </Animated.View>
+        </TouchableOpacity>
         )}
       </View>
 
