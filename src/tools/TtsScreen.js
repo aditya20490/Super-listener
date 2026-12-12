@@ -9,49 +9,15 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Engine from '../audioEngine';
 import { Screen, Btn, useAppTheme } from './Tools';
 import { saveFile } from './saver';
+import { VOICE_SIDS } from './ttsVoices';
 
 const K = NativeModules ? NativeModules.KokoroTts : null;
 const PREFS_KEY = 'tts_prefs_v1';
 
-// "sid" is the voice's number inside the Kokoro model. Rename the labels any time, only the number matters.
+// "sid" is the voice's number inside the model (ttsVoices.js: the build removes the other voices and sets the numbers).
 const GROUPS = [
-  {
-    title: 'US female',
-    voices: [
-      { sid: 3, name: 'Heart' },
-      { sid: 2, name: 'Bella' },
-      { sid: 6, name: 'Nicole' },
-      { sid: 10, name: 'Sky' },
-      { sid: 7, name: 'Nova' },
-      { sid: 9, name: 'Sarah' },
-    ],
-  },
-  {
-    title: 'US male',
-    voices: [
-      { sid: 11, name: 'Adam' },
-      { sid: 16, name: 'Michael' },
-      { sid: 14, name: 'Fenrir' },
-      { sid: 18, name: 'Puck' },
-      { sid: 17, name: 'Onyx' },
-    ],
-  },
-  {
-    title: 'British female',
-    voices: [
-      { sid: 21, name: 'Emma' },
-      { sid: 22, name: 'Isabella' },
-      { sid: 23, name: 'Lily' },
-    ],
-  },
-  {
-    title: 'British male',
-    voices: [
-      { sid: 26, name: 'George' },
-      { sid: 25, name: 'Fable' },
-      { sid: 27, name: 'Lewis' },
-    ],
-  },
+  { title: 'US female', voices: [{ sid: VOICE_SIDS.bella, name: 'Bella' }] },
+  { title: 'US male', voices: [{ sid: VOICE_SIDS.adam, name: 'Adam' }] },
 ];
 const ALL = GROUPS.reduce((a, g) => a.concat(g.voices), []);
 const SPEEDS = [0.8, 1, 1.2, 1.4];
@@ -62,7 +28,7 @@ export default function TtsScreen() {
   const [open, setOpen] = useState(false);
   const t = useAppTheme(open);
   const [text, setText] = useState('');
-  const [sid, setSid] = useState(3);
+  const [sid, setSid] = useState(VOICE_SIDS.bella);
   const [speed, setSpeed] = useState(1);
   const [phase, setPhase] = useState('idle'); // loading | idle | speaking | saving
   const [err, setErr] = useState('');
