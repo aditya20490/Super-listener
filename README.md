@@ -56,7 +56,7 @@ Output: Release tag `build-<run number>`, file `MusicPlus.apk`, marked latest. T
 | 8D for editor strips | — | `Eight.java` (same algorithm as player's `EightDDsp.kt`) |
 | Writing tags/cover into exported M4A/WAV | — | `Tagger.java` |
 | Karaoke K button (instrumental via Vocal Splitter engine, "Super fast" mode) | `KaraokeButton.js`, `karaoke.js` | `native-karaoke/*.kt` (module `Karaoke`), `link-karaoke.js`, `patch-karaoke.js` |
-| Text to Speech (offline Kokoro voices) | `TtsScreen.js` (voice list = `sid` numbers) | `native-tts/TtsModule.kt` (module `KokoroTts`), `link-tts.js` (sherpa-onnx 1.13.7 .aar + model) |
+| Text to Speech (offline Kokoro voices) | `TtsScreen.js` (voice list = `sid` numbers) | `native-tts/TtsModule.kt` (module `KokoroTts`), `link-tts.js` (sherpa-onnx 1.13.7 .aar + model). Only Bella + Adam are shipped: `link-tts.js` calls `prune-tts-voices.js`, which rewrites the packed `voices.bin` (2 voices, numbers 0 and 1) and the speaker-count label in `model.onnx`, then writes `src/tools/ttsVoices.js` with the new numbers. If the model does not look as expected nothing is changed (all voices stay inside, numbers 2 and 11 are used) and the release notes say so |
 | Vocal Splitter + Voice Cloner inside Music Plus | `studioApps.js` | `native-studio/*` (themed `MainActivity.kt`, `SpeakTab.kt`, `StudioTheme.kt`, `StudioAppsModule.kt`), `link-studio.js` |
 | Dynamic Island over other apps | `IslandSetup.js` | `native-android/IslandService.kt` (AccessibilityService), `IslandListener` (in `IslandModule.kt`), `IslandViews.kt`, `island-manifest.xml` |
 | MKA bundles (original + remixes in one Matroska audio file) | `MkaScreen.js` | `native-android/MkaModule.kt` (module `Mka`, own EBML reader/writer) |
@@ -81,8 +81,8 @@ Output: Release tag `build-<run number>`, file `MusicPlus.apk`, marked latest. T
 - `Mka`: `create(inputsJson,title,outPath)`, `cover`, `list`, `extract`
 - `PersistentStore`: `read(name)`, `readOld(name)`, `write(name, content)`, `info`
 - `FileSaver`: `save(srcPath,name,mime,toMusic)`
-- `EightD`, `SongTools`: come from the player repo.
-Registration: `EightDPackage.kt` (EightD, FileSaver, Island, Mka, SongTools) + packages added by link scripts: `TaskAutomatorPackage`, `PersistentStorePackage`, `AudioEditorPackage` (registers both editor modules), `TtsPackage`, `StudioAppsPackage`, `KaraokePackage`. Each link script inserts `add(…)` after `PackageList(this).packages.apply {` in `MainApplication`.
+- `EightD`, `SongTools`, `BeatMap` (Piano Tiles beat analysis): come from the player repo. Since this repo's `EightDPackage.kt` overwrites the player's, every new player module must be added to BOTH files.
+Registration: `EightDPackage.kt` (EightD, FileSaver, Island, Mka, SongTools, BeatMap) + packages added by link scripts: `TaskAutomatorPackage`, `PersistentStorePackage`, `AudioEditorPackage` (registers both editor modules), `TtsPackage`, `StudioAppsPackage`, `KaraokePackage`. Each link script inserts `add(…)` after `PackageList(this).packages.apply {` in `MainApplication`.
 
 ## Hard invariants (the owner's own rules — do not break)
 - Package name **`com.mymusic.plus`** never changes: the history/stats backup folder `Android/media/com.mymusic.plus/MusicPlus/` is named after it (`listening-history.json` from `persist.js`, `listening-stats.json` from `stats.js`).
