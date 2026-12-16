@@ -11,7 +11,7 @@ const path = require('path');
 const FILES = {
   legalData: String.raw`// Text for the About & Legal screen: privacy policy, open-source licenses and the Voice Cloner rules.
 // The same text is used for the public privacy page (privacy.html).
-export const PRIVACY_UPDATED = '5 December 2026';
+export const PRIVACY_UPDATED = '16 December 2026';
 
 export const PRIVACY = [
   {
@@ -61,7 +61,7 @@ export const PRIVACY = [
   {
     h: 'Crash reports',
     p: [
-      'If the app crashes, a short technical note (error text, app version, Android version, phone model) is saved on your phone. Nothing is sent anywhere unless you open About & Legal and tap Share crash report, and you choose where it goes.',
+      'If the app crashes, a short technical note (error text, app version, Android version, phone model) is saved on your phone. Nothing is sent anywhere unless you open Settings and tap Share crash report, and you choose where it goes.',
     ],
   },
   {
@@ -77,7 +77,7 @@ export const PRIVACY = [
   {
     h: 'Changes and contact',
     p: [
-      'If this policy changes, the new text appears in this screen with a new date. Questions: open an issue on the project’s GitHub page (link at the bottom of About & Legal).',
+      'If this policy changes, the new text appears in this screen with a new date. Questions: email com.music.plus@gmail.com (Settings > Report a problem opens a new email to that address in your email app; nothing is sent unless you send it).',
     ],
   },
 ];
@@ -384,7 +384,8 @@ export async function autoCheck(onFound) {
   } catch (e) {}
 }
 `,
-  AboutScreen: String.raw`// Settings > About & Legal: version, update check, backup, privacy policy, Voice Cloner rules, licenses, crash reports.
+  AboutScreen: String.raw`// Settings > About & Legal: version, update check, backup, privacy policy, Voice Cloner rules, licenses.
+// (Share crash report / Clear crash reports / Report a problem now live in the main Settings, see src/tools/SupportSection.js.)
 // Looks and moves like Settings: slides in from the right, swipe from the left edge (or the back button) to go back.
 // It also starts the crash log and the quiet daily update check when the app opens.
 import React, { useEffect, useRef, useState } from 'react';
@@ -401,14 +402,13 @@ import {
   DeviceEventEmitter,
   Alert,
   Linking,
-  Share,
   NativeModules,
   useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme } from './Tools';
-import { BUILD, REPO } from './buildInfo';
+import { BUILD } from './buildInfo';
 import * as Crash from './crashLog';
 import * as Upd from './updater';
 import * as Stats from './stats';
@@ -542,7 +542,6 @@ export default function AboutScreen() {
   const [page, setPage] = useState(null);
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
-  const [crashes, setCrashes] = useState({ total: 0 });
   const [bk, setBk] = useState(null);
   const t = useAppTheme(mounted);
 
@@ -578,7 +577,6 @@ export default function AboutScreen() {
   useEffect(() => {
     if (!mounted) return;
     Animated.timing(enter, { toValue: 1, duration: 280, easing: EASE, useNativeDriver: true }).start();
-    Crash.summary().then(setCrashes).catch(() => {});
     readBackupStatus().then(setBk).catch(() => {});
   }, [mounted]);
 
@@ -705,17 +703,6 @@ export default function AboutScreen() {
     }
   };
 
-  const shareCrash = async () => {
-    try {
-      const report = await Crash.getReport();
-      await Share.share({ message: report, title: 'Music Plus crash report' });
-    } catch (e) {}
-  };
-  const clearCrash = async () => {
-    await Crash.clearAll();
-    setCrashes({ total: 0 });
-  };
-
   if (!mounted) return null;
 
   const rootX = enter.interpolate({ inputRange: [0, 1], outputRange: [width, 0] });
@@ -821,14 +808,6 @@ export default function AboutScreen() {
                       <Row t={t} icon="lock-closed" tint="#30B0C7" title="Privacy policy" chevron onPress={() => openPage('privacy')} />
                       <Row t={t} icon="mic" tint="#BF5AF2" title="Voice Cloner rules" chevron onPress={() => openPage('voice')} />
                       <Row t={t} icon="document-text" tint="#64D2FF" title="Licenses" chevron onPress={() => openPage('lic')} last />
-                    </Section>
-
-                    <Section t={t} title="Support">
-                      <Row t={t} icon="bug" tint="#F87171" title="Share crash report" value={crashes.total ? String(crashes.total) : 'None'} disabled={!crashes.total} onPress={shareCrash} />
-                      <Row t={t} icon="trash" tint="#8E8E93" title="Clear crash reports" disabled={!crashes.total} onPress={clearCrash} last={!REPO} />
-                      {REPO ? (
-                        <Row t={t} icon="chatbubble" tint="#0A84FF" title="Report a problem" chevron onPress={() => Linking.openURL('https://github.com/' + REPO + '/issues').catch(() => {})} last />
-                      ) : null}
                     </Section>
                   </Animated.ScrollView>
                   {topBar(insets, 'About & Legal', true)}
@@ -1157,12 +1136,19 @@ function modeJs() {
   // 3) the entry: at the very end of Settings. If Settings cannot be patched, fall back to the hamburger menu.
   try {
     patch('old-music/src/SettingsScreen.js', [
-      { done: 'DeviceEventEmitter,', anchor: "  useWindowDimensions,\n} from 'react-native';", add: "  useWindowDimensions,\n  DeviceEventEmitter,\n} from 'react-native';", where: 'replace' },
+      {
+        done: 'DeviceEventEmitter,',
+        anchor: "  useWindowDimensions,\n} from 'react-native';",
+        add: "  useWindowDimensions,\n  DeviceEventEmitter,\n} from 'react-native';\nimport SupportSection from './tools/SupportSection';",
+        where: 'replace',
+      },
       {
         done: "title=\"About & Legal\"",
         anchor: '            </Animated.ScrollView>\n\n            {/* top bar */}',
         where: 'before',
         add:
+          '              <SupportSection />\n' +
+          '\n' +
           '              <Section title="About">\n' +
           '                <Row\n' +
           '                  icon="information-circle"\n' +
@@ -1176,7 +1162,7 @@ function modeJs() {
           '            ',
       },
     ]);
-    console.log('install-legal: About & Legal added at the end of Settings');
+    console.log('install-legal: Support + About & Legal added at the end of Settings');
   } catch (e) {
     console.log('install-legal: WARNING Settings could not be patched (' + e.message + '), using the hamburger menu instead');
     patch('src/tools/FinderScreen.js', [
